@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>세진 라켓 매장 POS</title>
+  <title>세진 매장 POS</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
@@ -23,9 +23,15 @@
     .toggle-btn.active { background: #2563eb; }
     .container { display: grid; grid-template-columns: 1fr 360px; gap: 16px; padding: 16px; max-width: 1360px; margin: 0 auto; }
     @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
-    .search-bar { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+    .cat-bar { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 8px; }
+    .cat-chip {
+      white-space: nowrap; border: 1px solid #cbd5e1; background: #fff; color: #334155;
+      padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .cat-chip.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .search-bar { display: flex; gap: 8px; margin-bottom: 12px; }
     .search-bar input {
-      flex: 1; min-width: 200px; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; background: #fff;
+      flex: 1; min-width: 180px; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; background: #fff;
     }
     .btn { border: none; border-radius: 10px; padding: 10px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
     .btn-primary { background: #2563eb; color: #fff; }
@@ -71,18 +77,18 @@
 </head>
 <body>
   <header>
-    <h1>세진 라켓 매장 POS</h1>
+    <h1>세진 매장 POS (DB)</h1>
     <div class="header-actions">
       <button id="notax-btn" class="toggle-btn" onclick="toggleNoTax()">NO TAX: OFF</button>
       <button class="toggle-btn" onclick="loadProducts()">새로고침</button>
-      <button class="toggle-btn" onclick="configApiUrl()">API 설정</button>
     </div>
   </header>
 
   <div class="container">
     <div>
+      <div id="cat-bar" class="cat-bar"></div>
       <div class="search-bar">
-        <input id="search-input" type="text" placeholder="모델명, 색상, 무게, 바코드 검색..." oninput="renderProducts()" onkeydown="handleSearchKey(event)">
+        <input id="search-input" type="text" placeholder="모델명, 색상, 사이즈/무게, 바코드 검색..." oninput="renderProducts()" onkeydown="handleSearchKey(event)">
         <button class="btn btn-dark" onclick="toggleScanner()">카메라 스캔</button>
       </div>
 
@@ -111,27 +117,17 @@
   <div id="toast" class="toast"></div>
 
   <script>
-    // 아래 따옴표 안에 Apps Script 배포 URL을 넣으면 직원 기기에서 별도 설정 없이 바로 열립니다.
-    const DEFAULT_API_URL = 'https://script.google.com/macros/s/AKfycbyVXrmy7SMjk6r3iusIfvN81rTlkCQ3gn-wPc-pljlQKoA2lc2kA3JLVke_JCUzRag/exec';
+    const SUPABASE_URL = 'https://duwjtwvjdmhhtsutfvxs.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_dJ2TnXk_GVasXYWy0tp7iQ_vG3GP1jP';
+    const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    const CATEGORIES = ['전체', '라켓', '신발', '가방', '악세사리', '그립', '셔틀콕', '스트링', '테 스트링', '테니스라켓', '테니스화'];
+    let selectedCategory = '전체';
     let allProducts = [];
     let cart = [];
     let isNoTax = false;
     let html5QrCode = null;
     let lastScannedBarcode = '';
-
-    function getApiUrl() {
-      return DEFAULT_API_URL || localStorage.getItem('sejin_pos_api_url') || '';
-    }
-
-    function configApiUrl() {
-      const current = getApiUrl();
-      const next = prompt('Apps Script 웹 앱 URL을 입력하세요:', current);
-      if (next !== null && next.trim()) {
-        localStorage.setItem('sejin_pos_api_url', next.trim());
-        loadProducts();
-      }
-    }
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -140,32 +136,42 @@
       setTimeout(() => { el.style.display = 'none'; }, 4500);
     }
 
-    async function loadProducts() {
-      const apiUrl = getApiUrl();
-      const listEl = document.getElementById('product-list');
-      if (!apiUrl) {
-        listEl.innerHTML = '<div class="status-box">오른쪽 위 <strong>API 설정</strong>을 눌러 Apps Script 웹 앱 URL을 입력해 주세요.</div>';
-        return;
-      }
-      listEl.innerHTML = '<div class="status-box">시트 데이터를 불러오는 중입니다...</div>';
-      try {
-        const res = await fetch(apiUrl);
-        const data = await res.json();
-        if (!data.ok) throw new Error(data.message || '불러오기 실패');
-        allProducts = data.products || [];
-        renderProducts();
-      } catch (err) {
-        listEl.innerHTML = '<div class="status-box" style="color:#b91c1c;">연결 오류: ' + err.message + '</div>';
-      }
+    function renderCategories() {
+      document.getElementById('cat-bar').innerHTML = CATEGORIES.map(cat =>
+        `<button class="cat-chip ${selectedCategory === cat ? 'active' : ''}" onclick="selectCategory('${cat}')">${cat}</button>`
+      ).join('');
     }
 
-    async function callApiPost(payload) {
-      const apiUrl = getApiUrl();
-      const res = await fetch(apiUrl, {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
-      return res.json();
+    function selectCategory(cat) {
+      selectedCategory = cat;
+      renderCategories();
+      renderProducts();
+    }
+
+    async function loadProducts() {
+      const listEl = document.getElementById('product-list');
+      listEl.innerHTML = '<div class="status-box">DB에서 불러오는 중...</div>';
+      try {
+        let rows = [];
+        let from = 0;
+        const pageSize = 1000;
+        while (true) {
+          const { data, error } = await db
+            .from('products')
+            .select('*')
+            .order('id', { ascending: true })
+            .range(from, from + pageSize - 1);
+          if (error) throw error;
+          if (!data || !data.length) break;
+          rows = rows.concat(data);
+          if (data.length < pageSize) break;
+          from += pageSize;
+        }
+        allProducts = rows;
+        renderProducts();
+      } catch (err) {
+        listEl.innerHTML = '<div class="status-box" style="color:#b91c1c;">DB 오류: ' + err.message + '</div>';
+      }
     }
 
     function toggleNoTax() {
@@ -178,36 +184,8 @@
     }
 
     function getUnitPrice(p, addString) {
-      let base = isNoTax && p.noTaxPrice > 0 ? p.noTaxPrice : (p.storePrice > 0 ? p.storePrice : p.retailPrice);
-      return base + (addString ? 15000 : 0);
-    }
-
-    function handleSearchKey(e) {
-      if (e.key !== 'Enter') return;
-      const code = e.target.value.trim();
-      if (!code) return;
-      const matched = allProducts.find(p => p.barcode === code);
-      if (matched) {
-        addToCart(matched.rowNum);
-        e.target.value = '';
-        renderProducts();
-        showToast('바코드 인식 완료: ' + matched.name);
-      }
-    }
-
-    function onBarcodeDetected(code) {
-      code = String(code || '').trim();
-      if (!code) return;
-      const matched = allProducts.find(p => p.barcode === code);
-      if (matched) {
-        addToCart(matched.rowNum);
-        showToast('인식 완료: ' + matched.name);
-      } else {
-        lastScannedBarcode = code;
-        document.getElementById('search-input').value = '';
-        renderProducts();
-        showToast('미등록 바코드(' + code + '). 해당 상품의 "바코드연결" 또는 "+ 담기"를 누르세요.');
-      }
+      const base = isNoTax && p.no_tax_price > 0 ? p.no_tax_price : (p.store_price > 0 ? p.store_price : p.retail_price);
+      return (base || 0) + (addString ? 15000 : 0);
     }
 
     function normalizeSearchText(str) {
@@ -219,60 +197,90 @@
         .replace(/^arc/, 'arcsaber');
     }
 
+    function handleSearchKey(e) {
+      if (e.key !== 'Enter') return;
+      const code = e.target.value.trim();
+      if (!code) return;
+      const matched = allProducts.find(p => p.barcode === code);
+      if (matched) {
+        addToCart(matched.id);
+        e.target.value = '';
+        renderProducts();
+        showToast('바코드 인식 완료: ' + matched.name);
+      }
+    }
+
+    function onBarcodeDetected(code) {
+      code = String(code || '').trim();
+      if (!code) return;
+      const matched = allProducts.find(p => p.barcode === code);
+      if (matched) {
+        addToCart(matched.id);
+        showToast('인식 완료: ' + matched.name);
+      } else {
+        lastScannedBarcode = code;
+        document.getElementById('search-input').value = '';
+        renderProducts();
+        showToast('미등록 바코드(' + code + '). 해당 상품의 "바코드연결" 또는 "+ 담기"를 누르세요.');
+      }
+    }
+
     function renderProducts() {
       const rawQ = document.getElementById('search-input').value.trim().toLowerCase();
       const normQ = normalizeSearchText(rawQ);
+
       const filtered = allProducts.filter(p => {
+        if (selectedCategory !== '전체' && p.category !== selectedCategory) return false;
         if (!rawQ) return true;
-        const rawTarget = [p.series, p.name, p.color, p.weight, p.barcode].join(' ').toLowerCase();
+        const rawTarget = [p.category, p.series, p.name, p.color, p.option_value, p.barcode].join(' ').toLowerCase();
         const normTarget = rawTarget.replace(/\s+/g, '');
         return rawTarget.includes(rawQ) || normTarget.includes(normQ);
       }).slice(0, 60);
 
       const container = document.getElementById('product-list');
       if (!filtered.length) {
-        container.innerHTML = '<div class="status-box">검색 결과가 없습니다.</div>';
+        container.innerHTML = '<div class="status-box">검색 결과가 없습니다. (전체 ' + allProducts.length + '개)</div>';
         return;
       }
 
       container.innerHTML = filtered.map(p => {
         const price = getUnitPrice(p, false);
-        const priceLabel = isNoTax && p.noTaxPrice > 0 ? 'NO TAX' : (p.storePrice > 0 ? '매장가' : '소비자가');
-        const lowClass = p.storeStock <= 1 ? 'low' : '';
-        const canRestock = p.storeStock <= 1 && (p.sejinStock > 0 || p.seyoungStock > 0);
+        const priceLabel = isNoTax && p.no_tax_price > 0 ? 'NO TAX' : (p.store_price > 0 ? '매장가' : '소비자/공급가');
+        const lowClass = p.store_stock <= 1 ? 'low' : '';
+        const canRestock = p.store_stock <= 1 && (p.sejin_stock > 0 || p.seyoung_stock > 0);
         return `
           <div class="card">
             <div>
-              <div class="card-title">${p.name}</div>
-              <div class="card-meta">${p.series || '-'} · 색상 ${p.color || '-'} · 무게 ${p.weight || '-'} ${p.barcode ? '· 바코드 ' + p.barcode : ''}</div>
+              <div class="card-title">[${p.category}] ${p.name}</div>
+              <div class="card-meta">${p.series || '-'} · 색상 ${p.color || '-'} · 옵션 ${p.option_value || '-'} ${p.barcode ? '· 바코드 ' + p.barcode : ''}</div>
             </div>
             <div class="stock-row">
-              <span class="badge badge-store ${lowClass}">매장 ${p.storeStock}</span>
-              <span class="badge badge-wh">세진 ${p.sejinStock}</span>
-              <span class="badge badge-wh">세영 ${p.seyoungStock}</span>
+              <span class="badge badge-store ${lowClass}">매장 ${p.store_stock}</span>
+              <span class="badge badge-wh">세진 ${p.sejin_stock}</span>
+              <span class="badge badge-wh">세영 ${p.seyoung_stock}</span>
             </div>
             <div class="price-row">
               ${price.toLocaleString()}원 <span class="price-sub">(${priceLabel})</span>
             </div>
             <div class="card-actions">
-              <button class="btn btn-primary" style="flex:1;" onclick="addToCart(${p.rowNum})">+ 담기</button>
-              ${canRestock ? `<button class="btn btn-warn" onclick="sendRestock(${p.rowNum})">보충요청</button>` : ''}
-              ${lastScannedBarcode && !p.barcode ? `<button class="btn btn-outline" onclick="bindBarcode(${p.rowNum})">바코드연결</button>` : ''}
+              <button class="btn btn-primary" style="flex:1;" onclick="addToCart(${p.id})">+ 담기</button>
+              ${canRestock ? `<button class="btn btn-warn" onclick="sendRestock(${p.id})">보충요청</button>` : ''}
+              ${lastScannedBarcode && !p.barcode ? `<button class="btn btn-outline" onclick="bindBarcode(${p.id})">바코드연결</button>` : ''}
             </div>
           </div>
         `;
       }).join('');
     }
 
-    function addToCart(rowNum) {
-      const p = allProducts.find(x => x.rowNum === rowNum);
+    function addToCart(id) {
+      const p = allProducts.find(x => x.id === id);
       if (!p) return;
-      const existing = cart.find(c => c.rowNum === rowNum && !c.addString);
+      const existing = cart.find(c => c.id === id && !c.addString);
       if (existing) {
         existing.qty += 1;
       } else {
         cart.push({
-          rowNum: p.rowNum, name: p.name, color: p.color, weight: p.weight,
+          id: p.id, name: p.name, color: p.color, option_value: p.option_value,
           qty: 1, addString: false,
           barcodeToBind: lastScannedBarcode && !p.barcode ? lastScannedBarcode : ''
         });
@@ -302,13 +310,13 @@
 
       let total = 0;
       container.innerHTML = cart.map((c, idx) => {
-        const p = allProducts.find(x => x.rowNum === c.rowNum) || c;
+        const p = allProducts.find(x => x.id === c.id) || c;
         const unit = getUnitPrice(p, c.addString);
         total += unit * c.qty;
         return `
           <div class="cart-item">
             <div class="cart-item-top">
-              <span>${c.name} (${c.color}/${c.weight})</span>
+              <span>${c.name} (${c.color}/${c.option_value})</span>
               <span>${(unit * c.qty).toLocaleString()}원</span>
             </div>
             <div class="cart-item-sub">
@@ -331,30 +339,50 @@
       btn.disabled = true;
       btn.textContent = '처리 중...';
 
-      const items = cart.map(c => {
-        const p = allProducts.find(x => x.rowNum === c.rowNum);
-        return {
-          rowNum: c.rowNum, qty: c.qty, addString: c.addString, isNoTax: isNoTax,
-          unitPrice: getUnitPrice(p, c.addString), barcodeToBind: c.barcodeToBind || ''
-        };
-      });
-
       try {
-        const res = await callApiPost({ action: 'checkout', items });
-        if (res.ok) {
-          cart = [];
-          lastScannedBarcode = '';
-          allProducts = res.products || allProducts;
-          renderProducts();
-          renderCart();
-          if (res.restockAlerts && res.restockAlerts.length) {
-            showToast('차감 완료! 자동 재고요청 등록: ' + res.restockAlerts.join(', '));
-          } else {
-            showToast('판매 완료! 매장 재고가 차감되었습니다.');
+        const restockAlerts = [];
+        for (const c of cart) {
+          const { data: cur, error: fetchErr } = await db.from('products').select('*').eq('id', c.id).single();
+          if (fetchErr) throw fetchErr;
+
+          const newStore = Math.max(0, (cur.store_stock || 0) - c.qty);
+          const updateFields = { store_stock: newStore, updated_at: new Date().toISOString() };
+          if (c.barcodeToBind && !cur.barcode) updateFields.barcode = c.barcodeToBind;
+
+          const { error: updErr } = await db.from('products').update(updateFields).eq('id', c.id);
+          if (updErr) throw updErr;
+
+          const unitPrice = getUnitPrice(cur, c.addString);
+          await db.from('inventory_logs').insert({
+            action_type: '매장판매',
+            product_id: cur.id,
+            product_name: cur.name,
+            option_text: `${cur.color}/${cur.option_value}`,
+            qty: c.qty,
+            unit_price: unitPrice,
+            add_string: c.addString,
+            is_no_tax: isNoTax
+          });
+
+          if (newStore <= 1 && ((cur.sejin_stock || 0) > 0 || (cur.seyoung_stock || 0) > 0)) {
+            await db.from('restock_requests').insert({
+              product_id: cur.id,
+              product_name: cur.name,
+              option_text: `${cur.color}/${cur.option_value}`,
+              store_stock: newStore,
+              sejin_stock: cur.sejin_stock || 0,
+              seyoung_stock: cur.seyoung_stock || 0,
+              status: '요청'
+            });
+            restockAlerts.push(`${cur.name} (${cur.color}/${cur.option_value})`);
           }
-        } else {
-          showToast(res.message || '오류가 발생했습니다.');
         }
+
+        cart = [];
+        lastScannedBarcode = '';
+        await loadProducts();
+        renderCart();
+        showToast(restockAlerts.length ? '차감 완료! 자동 재고요청: ' + restockAlerts.join(', ') : '판매 완료! DB 재고가 차감되었습니다.');
       } catch (err) {
         showToast('오류: ' + err.message);
       } finally {
@@ -363,31 +391,31 @@
       }
     }
 
-    async function sendRestock(rowNum) {
-      try {
-        const res = await callApiPost({ action: 'requestRestock', rowNum });
-        showToast(res.ok ? '재고요청 시트에 등록했습니다.' : (res.message || '오류'));
-      } catch (err) {
-        showToast('오류: ' + err.message);
-      }
+    async function sendRestock(id) {
+      const p = allProducts.find(x => x.id === id);
+      if (!p) return;
+      const { error } = await db.from('restock_requests').insert({
+        product_id: p.id,
+        product_name: p.name,
+        option_text: `${p.color}/${p.option_value}`,
+        store_stock: p.store_stock,
+        sejin_stock: p.sejin_stock,
+        seyoung_stock: p.seyoung_stock,
+        status: '요청'
+      });
+      showToast(error ? '오류: ' + error.message : '재고요청을 등록했습니다.');
     }
 
-    async function bindBarcode(rowNum) {
+    async function bindBarcode(id) {
       if (!lastScannedBarcode) return;
-      try {
-        const res = await callApiPost({ action: 'saveBarcode', rowNum, barcode: lastScannedBarcode });
-        if (res.ok) {
-          allProducts = res.products || allProducts;
-          lastScannedBarcode = '';
-          renderProducts();
-          showToast('바코드가 시트에 저장되었습니다.');
-        }
-      } catch (err) {
-        showToast('오류: ' + err.message);
-      }
+      const { error } = await db.from('products').update({ barcode: lastScannedBarcode }).eq('id', id);
+      if (error) return showToast('오류: ' + error.message);
+      lastScannedBarcode = '';
+      await loadProducts();
+      showToast('바코드가 DB에 저장되었습니다.');
     }
 
-   function toggleScanner() {
+    function toggleScanner() {
       const box = document.getElementById('scanner-box');
       if (box.style.display === 'block') return stopScanner();
       box.style.display = 'block';
@@ -412,7 +440,6 @@
         { facingMode: 'environment' },
         {
           fps: 15,
-          qrbox: { width: 300, height: 100 },
           videoConstraints: {
             facingMode: 'environment',
             width: { ideal: 1280 },
@@ -438,6 +465,7 @@
       }
     }
 
+    renderCategories();
     loadProducts();
   </script>
 </body>
