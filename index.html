@@ -11,16 +11,17 @@
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     html, body { margin: 0; padding: 0; width: 100%; overflow-x: hidden; background: #f3f5f8; color: #1e293b; }
     header {
-      background: #0f172a; color: #fff; padding: 14px 16px;
-      display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap;
+      background: #0f172a; color: #fff; padding: 12px 16px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
     }
-    header h1 { margin: 0; font-size: 18px; font-weight: 700; }
-    .header-actions { display: flex; gap: 8px; align-items: center; }
+    header h1 { margin: 0; font-size: 17px; font-weight: 700; }
+    .header-actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
     .toggle-btn {
-      background: #334155; color: #fff; border: none; padding: 8px 12px;
-      border-radius: 8px; cursor: pointer; font-size: 13px; font-weight: 600;
+      background: #334155; color: #fff; border: none; padding: 7px 11px;
+      border-radius: 8px; cursor: pointer; font-size: 12px; font-weight: 600;
     }
     .toggle-btn.active { background: #2563eb; }
+    .toggle-btn.reg-active { background: #d97706; }
     .container { display: grid; grid-template-columns: 1fr 360px; gap: 16px; padding: 16px; max-width: 1360px; margin: 0 auto; }
     .container > div { min-width: 0; }
     .cat-bar { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 10px; margin-bottom: 8px; -webkit-overflow-scrolling: touch; }
@@ -38,9 +39,17 @@
     .btn-dark { background: #1e293b; color: #fff; white-space: nowrap; }
     .btn-outline { background: #fff; border: 1px solid #cbd5e1; color: #334155; }
     .btn-warn { background: #f59e0b; color: #fff; }
+    .btn-reg { background: #d97706; color: #fff; flex: 1; }
     .btn-success { background: #16a34a; color: #fff; width: 100%; padding: 14px; font-size: 16px; }
     #scanner-box { display: none; background: #fff; padding: 12px; border-radius: 12px; margin-bottom: 12px; border: 1px solid #cbd5e1; }
+    .scanner-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; flex-wrap: wrap; }
+    .scanner-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    #native-video { width: 100%; max-height: 360px; object-fit: cover; border-radius: 10px; display: none; background: #000; }
     #reader { width: 100%; max-width: 480px; margin: 0 auto; }
+    .reg-banner {
+      display: none; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
+      padding: 10px 14px; border-radius: 10px; margin-bottom: 10px; font-size: 13px; font-weight: 600;
+    }
     .product-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
     .card {
       background: #fff; border-radius: 12px; padding: 14px; border: 1px solid #e2e8f0;
@@ -53,6 +62,7 @@
     .badge-store { background: #dbeafe; color: #1d4ed8; }
     .badge-store.low { background: #fee2e2; color: #b91c1c; }
     .badge-wh { background: #f1f5f9; color: #334155; }
+    .badge-match { background: #dcfce7; color: #15803d; }
     .price-row { font-size: 16px; font-weight: 700; color: #0f172a; }
     .price-sub { font-size: 12px; color: #64748b; font-weight: 400; }
     .card-actions { display: flex; gap: 6px; }
@@ -86,8 +96,9 @@
 </head>
 <body>
   <header>
-    <h1>세진 매장 POS (DB)</h1>
+    <h1>세진 매장 POS</h1>
     <div class="header-actions">
+      <button id="regmode-btn" class="toggle-btn" onclick="toggleRegMode()">바코드 등록모드: OFF</button>
       <button id="notax-btn" class="toggle-btn" onclick="toggleNoTax()">NO TAX: OFF</button>
       <button class="toggle-btn" onclick="loadProducts()">새로고침</button>
     </div>
@@ -96,17 +107,24 @@
   <div class="container">
     <div>
       <div id="cat-bar" class="cat-bar"></div>
+      <div id="reg-banner" class="reg-banner"></div>
       <div class="search-bar">
-        <input id="search-input" type="text" placeholder="모델명, 색상, 사이즈/무게, 바코드 검색..." oninput="renderProducts()" onkeydown="handleSearchKey(event)">
-        <button class="btn btn-dark" onclick="toggleScanner()">카메라 스캔</button>
+        <input id="search-input" type="text" placeholder="모델명, 색상, 사이즈/무게, 바코드 검색..." oninput="onSearchInput()" onkeydown="handleSearchKey(event)">
+        <button class="btn btn-dark" onclick="openScanner(null)">카메라 스캔</button>
       </div>
 
       <div id="scanner-box">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <strong style="font-size:14px;">바코드에 카메라를 비춰주세요</strong>
+        <div class="scanner-head">
+          <strong id="scanner-title" style="font-size:14px;">바코드 또는 택에 카메라를 비춰주세요</strong>
           <button class="btn btn-outline" style="padding:4px 10px; font-size:12px;" onclick="stopScanner()">닫기</button>
         </div>
+        <video id="native-video" playsinline muted autoplay></video>
         <div id="reader"></div>
+        <div class="scanner-tools">
+          <button id="ocr-btn" class="btn btn-primary" style="flex:1; font-size:13px;" onclick="scanTagText()">택 문자 읽어서 후보 찾기</button>
+          <button class="btn btn-outline" style="font-size:13px;" onclick="cycleZoom()">확대 <span id="zoom-label">1x</span></button>
+          <button class="btn btn-outline" style="font-size:13px;" onclick="toggleTorch()">플래시</button>
+        </div>
       </div>
 
       <div id="product-list" class="product-list"><div class="status-box">불러오는 중...</div></div>
@@ -135,8 +153,17 @@
     let allProducts = [];
     let cart = [];
     let isNoTax = false;
-    let html5QrCode = null;
+    let isRegMode = false;
     let lastScannedBarcode = '';
+    let directBindProductId = null;
+    let ocrRankedIds = null;
+
+    let html5QrCode = null;
+    let nativeStream = null;
+    let nativeDetectTimer = null;
+    let currentZoom = 1;
+    let torchOn = false;
+    let tesseractPromise = null;
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -153,8 +180,26 @@
 
     function selectCategory(cat) {
       selectedCategory = cat;
+      ocrRankedIds = null;
       renderCategories();
       renderProducts();
+    }
+
+    function toggleRegMode() {
+      isRegMode = !isRegMode;
+      const btn = document.getElementById('regmode-btn');
+      btn.textContent = '바코드 등록모드: ' + (isRegMode ? 'ON' : 'OFF');
+      btn.classList.toggle('reg-active', isRegMode);
+      renderProducts();
+    }
+
+    function toggleNoTax() {
+      isNoTax = !isNoTax;
+      const btn = document.getElementById('notax-btn');
+      btn.textContent = 'NO TAX: ' + (isNoTax ? 'ON' : 'OFF');
+      btn.classList.toggle('active', isNoTax);
+      renderProducts();
+      renderCart();
     }
 
     async function loadProducts() {
@@ -183,15 +228,6 @@
       }
     }
 
-    function toggleNoTax() {
-      isNoTax = !isNoTax;
-      const btn = document.getElementById('notax-btn');
-      btn.textContent = 'NO TAX: ' + (isNoTax ? 'ON' : 'OFF');
-      btn.classList.toggle('active', isNoTax);
-      renderProducts();
-      renderCart();
-    }
-
     function getUnitPrice(p, addString) {
       const base = isNoTax && p.no_tax_price > 0 ? p.no_tax_price : (p.store_price > 0 ? p.store_price : p.retail_price);
       return (base || 0) + (addString ? 15000 : 0);
@@ -204,6 +240,11 @@
         .replace(/^ax/, 'astrox')
         .replace(/^nf/, 'nanoflare')
         .replace(/^arc/, 'arcsaber');
+    }
+
+    function onSearchInput() {
+      ocrRankedIds = null;
+      renderProducts();
     }
 
     function handleSearchKey(e) {
@@ -219,36 +260,63 @@
       }
     }
 
-    function onBarcodeDetected(code) {
+    async function onBarcodeDetected(code) {
       code = String(code || '').trim();
       if (!code) return;
+
+      if (directBindProductId) {
+        const targetId = directBindProductId;
+        directBindProductId = null;
+        await saveBarcodeToDb(targetId, code);
+        return;
+      }
+
       const matched = allProducts.find(p => p.barcode === code);
       if (matched) {
-        addToCart(matched.id);
-        showToast('인식 완료: ' + matched.name);
+        if (isRegMode) {
+          showToast('이미 등록된 바코드입니다: ' + matched.name);
+        } else {
+          addToCart(matched.id);
+          showToast('인식 완료: ' + matched.name);
+        }
       } else {
         lastScannedBarcode = code;
-        document.getElementById('search-input').value = '';
         renderProducts();
-        showToast('미등록 바코드(' + code + '). 해당 상품의 "바코드연결" 또는 "+ 담기"를 누르세요.');
+        showToast('미등록 바코드(' + code + '). 연결할 상품의 "바코드연결" 버튼을 누르세요.');
       }
     }
 
     function renderProducts() {
+      const regBanner = document.getElementById('reg-banner');
+      if (isRegMode) {
+        const unregCount = allProducts.filter(p => !p.barcode && (selectedCategory === '전체' || p.category === selectedCategory)).length;
+        regBanner.style.display = 'block';
+        regBanner.textContent = `바코드 등록모드 켜짐 · 현재 카테고리 미등록 상품 ${unregCount}개 (카드에서 "📷 바코드 등록"을 눌러 바로 찍으세요)`;
+      } else {
+        regBanner.style.display = 'none';
+      }
+
       const rawQ = document.getElementById('search-input').value.trim().toLowerCase();
       const normQ = normalizeSearchText(rawQ);
 
-      const filtered = allProducts.filter(p => {
-        if (selectedCategory !== '전체' && p.category !== selectedCategory) return false;
-        if (!rawQ) return true;
-        const rawTarget = [p.category, p.series, p.name, p.color, p.option_value, p.barcode].join(' ').toLowerCase();
-        const normTarget = rawTarget.replace(/\s+/g, '');
-        return rawTarget.includes(rawQ) || normTarget.includes(normQ);
-      }).slice(0, 60);
+      let filtered;
+      if (ocrRankedIds && ocrRankedIds.length && !rawQ) {
+        const idMap = new Map(allProducts.map(p => [p.id, p]));
+        filtered = ocrRankedIds.map(id => idMap.get(id)).filter(Boolean);
+      } else {
+        filtered = allProducts.filter(p => {
+          if (selectedCategory !== '전체' && p.category !== selectedCategory) return false;
+          if (isRegMode && p.barcode) return false;
+          if (!rawQ) return true;
+          const rawTarget = [p.category, p.series, p.name, p.color, p.option_value, p.barcode].join(' ').toLowerCase();
+          const normTarget = rawTarget.replace(/\s+/g, '');
+          return rawTarget.includes(rawQ) || normTarget.includes(normQ);
+        }).slice(0, 60);
+      }
 
       const container = document.getElementById('product-list');
       if (!filtered.length) {
-        container.innerHTML = '<div class="status-box">검색 결과가 없습니다. (전체 ' + allProducts.length + '개)</div>';
+        container.innerHTML = '<div class="status-box">표시할 상품이 없습니다.</div>';
         return;
       }
 
@@ -257,10 +325,11 @@
         const priceLabel = isNoTax && p.no_tax_price > 0 ? 'NO TAX' : (p.store_price > 0 ? '매장가' : '소비자/공급가');
         const lowClass = p.store_stock <= 1 ? 'low' : '';
         const canRestock = p.store_stock <= 1 && (p.sejin_stock > 0 || p.seyoung_stock > 0);
+        const isOcrMatch = ocrRankedIds && ocrRankedIds.includes(p.id);
         return `
           <div class="card">
             <div>
-              <div class="card-title">[${p.category}] ${p.name}</div>
+              <div class="card-title">[${p.category}] ${p.name} ${isOcrMatch ? '<span class="badge badge-match">문자후보</span>' : ''}</div>
               <div class="card-meta">${p.series || '-'} · 색상 ${p.color || '-'} · 옵션 ${p.option_value || '-'} ${p.barcode ? '· 바코드 ' + p.barcode : ''}</div>
             </div>
             <div class="stock-row">
@@ -272,8 +341,11 @@
               ${price.toLocaleString()}원 <span class="price-sub">(${priceLabel})</span>
             </div>
             <div class="card-actions">
-              <button class="btn btn-primary" style="flex:1;" onclick="addToCart(${p.id})">+ 담기</button>
-              ${canRestock ? `<button class="btn btn-warn" onclick="sendRestock(${p.id})">보충요청</button>` : ''}
+              ${isRegMode
+                ? `<button class="btn btn-reg" onclick="openScanner(${p.id})">바코드 등록</button>`
+                : `<button class="btn btn-primary" style="flex:1;" onclick="addToCart(${p.id})">+ 담기</button>`
+              }
+              ${canRestock && !isRegMode ? `<button class="btn btn-warn" onclick="sendRestock(${p.id})">보충요청</button>` : ''}
               ${lastScannedBarcode && !p.barcode ? `<button class="btn btn-outline" onclick="bindBarcode(${p.id})">바코드연결</button>` : ''}
             </div>
           </div>
@@ -415,45 +487,127 @@
       showToast(error ? '오류: ' + error.message : '재고요청을 등록했습니다.');
     }
 
-    async function bindBarcode(id) {
-      if (!lastScannedBarcode) return;
-      const { error } = await db.from('products').update({ barcode: lastScannedBarcode }).eq('id', id);
+    async function saveBarcodeToDb(id, code) {
+      const { error } = await db.from('products').update({
+        barcode: code,
+        updated_at: new Date().toISOString()
+      }).eq('id', id);
       if (error) return showToast('오류: ' + error.message);
       lastScannedBarcode = '';
       await loadProducts();
-      showToast('바코드가 DB에 저장되었습니다.');
+      showToast('바코드(' + code + ')가 DB에 저장되었습니다!');
     }
 
-    function toggleScanner() {
-      const box = document.getElementById('scanner-box');
-      if (box.style.display === 'block') return stopScanner();
-      box.style.display = 'block';
+    async function bindBarcode(id) {
+      if (!lastScannedBarcode) return;
+      await saveBarcodeToDb(id, lastScannedBarcode);
+    }
 
+    function getActiveVideoTrack() {
+      if (nativeStream) return nativeStream.getVideoTracks()[0];
+      const v = document.querySelector('#reader video');
+      if (v && v.srcObject) return v.srcObject.getVideoTracks()[0];
+      return null;
+    }
+
+    async function cycleZoom() {
+      const track = getActiveVideoTrack();
+      if (!track || !track.getCapabilities) return showToast('이 기기에서는 확대 제어가 지원되지 않습니다.');
+      const caps = track.getCapabilities();
+      if (!caps.zoom) return showToast('이 카메라는 줌 제어를 지원하지 않습니다.');
+      const steps = [1, 1.5, 2].filter(z => z >= caps.zoom.min && z <= caps.zoom.max);
+      if (!steps.length) return;
+      const next = steps[(steps.indexOf(currentZoom) + 1) % steps.length] || 1;
+      try {
+        await track.applyConstraints({ advanced: [{ zoom: next }] });
+        currentZoom = next;
+        document.getElementById('zoom-label').textContent = next + 'x';
+      } catch {
+        showToast('확대 적용 실패');
+      }
+    }
+
+    async function toggleTorch() {
+      const track = getActiveVideoTrack();
+      if (!track || !track.getCapabilities || !track.getCapabilities().torch) {
+        return showToast('이 기기에서는 플래시 제어가 지원되지 않습니다.');
+      }
+      torchOn = !torchOn;
+      try {
+        await track.applyConstraints({ advanced: [{ torch: torchOn }] });
+      } catch {
+        torchOn = false;
+        showToast('플래시 켜기 실패');
+      }
+    }
+
+    async function openScanner(targetProductId) {
+      directBindProductId = targetProductId || null;
+      const box = document.getElementById('scanner-box');
+      const titleEl = document.getElementById('scanner-title');
+      if (directBindProductId) {
+        const p = allProducts.find(x => x.id === directBindProductId);
+        titleEl.textContent = `[등록] ${p ? p.name : ''} 바코드를 비춰주세요`;
+      } else {
+        titleEl.textContent = '바코드 또는 택에 카메라를 비춰주세요';
+      }
+
+      if (box.style.display === 'block' && !directBindProductId) return stopScanner();
+      stopScanner(true);
+      box.style.display = 'block';
+      currentZoom = 1;
+      torchOn = false;
+      document.getElementById('zoom-label').textContent = '1x';
+
+      // Android Chrome 등 네이티브 BarcodeDetector 지원 시 초고속(0.05초) 스캔 사용
+      if ('BarcodeDetector' in window) {
+        try {
+          const supported = await window.BarcodeDetector.getSupportedFormats();
+          const wanted = ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'qr_code'].filter(f => supported.includes(f));
+          if (wanted.length) {
+            const detector = new window.BarcodeDetector({ formats: wanted });
+            nativeStream = await navigator.mediaDevices.getUserMedia({
+              video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+            });
+            const videoEl = document.getElementById('native-video');
+            videoEl.srcObject = nativeStream;
+            videoEl.style.display = 'block';
+            document.getElementById('reader').style.display = 'none';
+            await videoEl.play();
+
+            nativeDetectTimer = setInterval(async () => {
+              if (!nativeStream || videoEl.readyState < 2) return;
+              try {
+                const barcodes = await detector.detect(videoEl);
+                if (barcodes && barcodes.length && barcodes[0].rawValue) {
+                  const code = barcodes[0].rawValue;
+                  stopScanner();
+                  onBarcodeDetected(code);
+                }
+              } catch {}
+            }, 120);
+            return;
+          }
+        } catch {}
+      }
+
+      // iOS Safari 등 미지원 브라우저는 1D 최적화 html5-qrcode 사용
+      document.getElementById('native-video').style.display = 'none';
+      document.getElementById('reader').style.display = 'block';
       const formats = [
         Html5QrcodeSupportedFormats.EAN_13,
         Html5QrcodeSupportedFormats.EAN_8,
         Html5QrcodeSupportedFormats.CODE_128,
         Html5QrcodeSupportedFormats.CODE_39,
         Html5QrcodeSupportedFormats.UPC_A,
-        Html5QrcodeSupportedFormats.UPC_E,
-        Html5QrcodeSupportedFormats.ITF,
         Html5QrcodeSupportedFormats.QR_CODE
       ];
-
-      html5QrCode = new Html5Qrcode('reader', {
-        formatsToSupport: formats,
-        experimentalFeatures: { useBarCodeDetectorIfSupported: true }
-      });
-
+      html5QrCode = new Html5Qrcode('reader', { formatsToSupport: formats });
       html5QrCode.start(
         { facingMode: 'environment' },
         {
-          fps: 15,
-          videoConstraints: {
-            facingMode: 'environment',
-            width: { ideal: 1280 },
-            height: { ideal: 720 }
-          }
+          fps: 20,
+          videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
         },
         decodedText => {
           stopScanner();
@@ -465,12 +619,99 @@
       });
     }
 
-    function stopScanner() {
-      const box = document.getElementById('scanner-box');
-      box.style.display = 'none';
+    function stopScanner(keepBox) {
+      if (!keepBox) {
+        document.getElementById('scanner-box').style.display = 'none';
+        directBindProductId = null;
+      }
+      if (nativeDetectTimer) {
+        clearInterval(nativeDetectTimer);
+        nativeDetectTimer = null;
+      }
+      if (nativeStream) {
+        nativeStream.getTracks().forEach(t => t.stop());
+        nativeStream = null;
+      }
+      document.getElementById('native-video').style.display = 'none';
       if (html5QrCode) {
         html5QrCode.stop().catch(() => {});
         html5QrCode = null;
+      }
+    }
+
+    function loadTesseract() {
+      if (window.Tesseract) return Promise.resolve();
+      if (tesseractPromise) return tesseractPromise;
+      tesseractPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+        s.onload = resolve;
+        s.onerror = () => reject(new Error('문자 인식 모듈 로드 실패'));
+        document.head.appendChild(s);
+      });
+      return tesseractPromise;
+    }
+
+    async function scanTagText() {
+      const video = document.getElementById('native-video').style.display !== 'none'
+        ? document.getElementById('native-video')
+        : document.querySelector('#reader video');
+      if (!video || !video.videoWidth) return showToast('카메라 화면이 준비되지 않았습니다.');
+
+      const btn = document.getElementById('ocr-btn');
+      btn.disabled = true;
+      btn.textContent = '문자 읽는 중...';
+
+      try {
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.min(1200, video.videoWidth);
+        canvas.height = Math.round(video.videoHeight * (canvas.width / video.videoWidth));
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+
+        await loadTesseract();
+        const { data: { text } } = await Tesseract.recognize(canvas, 'eng+kor');
+        const tokens = (text || '')
+          .toUpperCase()
+          .replace(/[^A-Z0-9가-힣\s\-]/g, ' ')
+          .split(/\s+/)
+          .filter(t => t.length >= 2);
+
+        if (!tokens.length) {
+          return showToast('택에서 글자를 읽지 못했습니다. 가까이 비추고 다시 눌러보세요.');
+        }
+
+        const scored = allProducts
+          .filter(p => selectedCategory === '전체' || p.category === selectedCategory)
+          .map(p => {
+            const hay = [p.name, p.series, p.color, p.option_value].join(' ').toUpperCase();
+            let score = 0;
+            tokens.forEach(tok => {
+              const normTok = normalizeSearchText(tok).toUpperCase();
+              if (hay.includes(tok) || (normTok.length >= 3 && hay.replace(/\s+/g, '').includes(normTok))) {
+                score += tok.length >= 4 ? 3 : 1;
+              }
+            });
+            return { id: p.id, score };
+          })
+          .filter(x => x.score > 0)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 15);
+
+        if (!scored.length) {
+          showToast('인식된 글자(' + tokens.slice(0, 5).join(', ') + ')와 맞는 상품 후보를 찾지 못했습니다.');
+          return;
+        }
+
+        ocrRankedIds = scored.map(x => x.id);
+        document.getElementById('search-input').value = '';
+        stopScanner();
+        renderProducts();
+        showToast('택 문자(' + tokens.slice(0, 4).join(', ') + ')로 후보 ' + scored.length + '개를 찾았습니다.');
+      } catch (err) {
+        showToast('문자 인식 오류: ' + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '택 문자 읽어서 후보 찾기';
       }
     }
 
