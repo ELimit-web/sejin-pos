@@ -3,10 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
-  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>세진 매장 POS</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     html, body { margin: 0; padding: 0; width: 100%; overflow-x: hidden; background: #f3f5f8; color: #1e293b; }
@@ -30,6 +29,15 @@
       padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer;
     }
     .cat-chip.active { background: #0f172a; color: #fff; border-color: #0f172a; }
+    .filter-bar {
+      display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+      background: #fff; padding: 10px 12px; border-radius: 10px; border: 1px solid #e2e8f0;
+      margin-bottom: 10px; font-size: 13px; font-weight: 600;
+    }
+    .filter-bar label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+    .filter-bar select {
+      padding: 6px 8px; border-radius: 8px; border: 1px solid #cbd5e1; font-size: 13px; background: #fff;
+    }
     .search-bar { display: flex; gap: 8px; margin-bottom: 12px; }
     .search-bar input {
       flex: 1; min-width: 0; padding: 12px 14px; border: 1px solid #cbd5e1; border-radius: 10px; font-size: 15px; background: #fff;
@@ -45,7 +53,6 @@
     .scanner-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; flex-wrap: wrap; }
     .scanner-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     #native-video { width: 100%; max-height: 360px; object-fit: cover; border-radius: 10px; display: none; background: #000; }
-    #reader { width: 100%; max-width: 480px; margin: 0 auto; }
     .reg-banner {
       display: none; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
       padding: 10px 14px; border-radius: 10px; margin-bottom: 10px; font-size: 13px; font-weight: 600;
@@ -61,6 +68,7 @@
     .badge { padding: 4px 8px; border-radius: 6px; font-weight: 600; }
     .badge-store { background: #dbeafe; color: #1d4ed8; }
     .badge-store.low { background: #fee2e2; color: #b91c1c; }
+    .badge-dp { background: #ede9fe; color: #6d28d9; }
     .badge-wh { background: #f1f5f9; color: #334155; }
     .badge-match { background: #dcfce7; color: #15803d; }
     .price-row { font-size: 16px; font-weight: 700; color: #0f172a; }
@@ -107,6 +115,11 @@
   <div class="container">
     <div>
       <div id="cat-bar" class="cat-bar"></div>
+      <div class="filter-bar">
+        <label><input id="chk-instock" type="checkbox" onchange="renderProducts()"> 매장 재고 있는 것만</label>
+        <label><input id="chk-thisseason" type="checkbox" onchange="renderProducts()"> <span id="this-year-label">올해 제품만</span></label>
+        <select id="season-code-filter" onchange="renderProducts()"></select>
+      </div>
       <div id="reg-banner" class="reg-banner"></div>
       <div class="search-bar">
         <input id="search-input" type="text" placeholder="모델명, 색상, 사이즈/무게, 바코드 검색..." oninput="onSearchInput()" onkeydown="handleSearchKey(event)">
@@ -116,10 +129,12 @@
       <div id="scanner-box">
         <div class="scanner-head">
           <strong id="scanner-title" style="font-size:14px;">바코드 또는 택에 카메라를 비춰주세요</strong>
-          <button class="btn btn-outline" style="padding:4px 10px; font-size:12px;" onclick="stopScanner()">닫기</button>
+          <div style="display:flex; gap:6px;">
+            <button class="btn btn-outline" style="padding:4px 10px; font-size:12px;" onclick="stopScanner(false, false)">닫기</button>
+            <button class="btn btn-outline" style="padding:4px 10px; font-size:12px;" onclick="stopScanner(false, true)">카메라 끄기</button>
+          </div>
         </div>
         <video id="native-video" playsinline muted autoplay></video>
-        <div id="reader"></div>
         <div class="scanner-tools">
           <button id="ocr-btn" class="btn btn-primary" style="flex:1; font-size:13px;" onclick="scanTagText()">택 문자 읽어서 후보 찾기</button>
           <button class="btn btn-outline" style="font-size:13px;" onclick="cycleZoom()">확대 <span id="zoom-label">1x</span></button>
@@ -148,6 +163,7 @@
     const SUPABASE_KEY = 'sb_publishable_dJ2TnXk_GVasXYWy0tp7iQ_vG3GP1jP';
     const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
+    const THIS_YY = String(new Date().getFullYear()).slice(-2);
     const CATEGORIES = ['전체', '의류', '라켓', '신발', '가방', '악세사리', '그립', '셔틀콕', '스트링', '테 스트링', '테니스라켓', '테니스화'];
     let selectedCategory = '전체';
     let allProducts = [];
@@ -158,12 +174,31 @@
     let directBindProductId = null;
     let ocrRankedIds = null;
 
-    let html5QrCode = null;
     let nativeStream = null;
+    let nativeDetector = null;
+    let zxingReader = null;
     let nativeDetectTimer = null;
+    let scanTick = 0;
+    let scanCanvas = null;
+    let rotCanvas = null;
     let currentZoom = 1;
     let torchOn = false;
     let tesseractPromise = null;
+
+    function initSeasonFilterUI() {
+      document.getElementById('this-year-label').textContent = `올해(${THIS_YY}년) 제품만`;
+      const sel = document.getElementById('season-code-filter');
+      sel.innerHTML = `
+        <option value="">세부 시즌(전체)</option>
+        <option value="${THIS_YY}1">${THIS_YY}1 (${THIS_YY} 상반기)</option>
+        <option value="${THIS_YY}2">${THIS_YY}2 (${THIS_YY} 스팟)</option>
+        <option value="${THIS_YY}3">${THIS_YY}3 (${THIS_YY} 하반기)</option>
+        <option value="${THIS_YY}4">${THIS_YY}4 (${THIS_YY} 스팟)</option>
+        <option value="${THIS_YY}5">${THIS_YY}5 (${THIS_YY} 테니스)</option>
+        <option value="${THIS_YY}SS">${THIS_YY}SS</option>
+        <option value="${THIS_YY}FW">${THIS_YY}FW</option>
+      `;
+    }
 
     function showToast(msg) {
       const el = document.getElementById('toast');
@@ -242,6 +277,28 @@
         .replace(/^arc/, 'arcsaber');
     }
 
+    function matchesSeasonFilter(p, onlyThisSeason, specificCode) {
+      const nameUpper = String(p.name || '').toUpperCase().trim();
+      const seriesUpper = String(p.series || '').toUpperCase();
+
+      if (specificCode) {
+        if (/^\d{3}$/.test(specificCode)) {
+          return nameUpper.startsWith(specificCode) || nameUpper.includes(' ' + specificCode);
+        }
+        return seriesUpper.includes(specificCode) || nameUpper.includes(specificCode);
+      }
+
+      if (onlyThisSeason) {
+        const reStart = new RegExp(`^(${THIS_YY}1|${THIS_YY}2|${THIS_YY}3|${THIS_YY}4|${THIS_YY}5)`);
+        const reWord = new RegExp(`\\b(${THIS_YY}1|${THIS_YY}2|${THIS_YY}3|${THIS_YY}4|${THIS_YY}5)`);
+        const hasYYCode = reStart.test(nameUpper) || reWord.test(nameUpper);
+        const hasYYSeason = seriesUpper.includes(`${THIS_YY}SS`) || seriesUpper.includes(`${THIS_YY}FW`) ||
+                            nameUpper.includes(`${THIS_YY}SS`) || nameUpper.includes(`${THIS_YY}FW`);
+        return hasYYCode || hasYYSeason;
+      }
+      return true;
+    }
+
     function onSearchInput() {
       ocrRankedIds = null;
       renderProducts();
@@ -287,11 +344,20 @@
     }
 
     function renderProducts() {
+      const onlyInStock = document.getElementById('chk-instock').checked;
+      const onlyThisSeason = document.getElementById('chk-thisseason').checked;
+      const specificSeason = document.getElementById('season-code-filter').value;
+
       const regBanner = document.getElementById('reg-banner');
       if (isRegMode) {
-        const unregCount = allProducts.filter(p => !p.barcode && (selectedCategory === '전체' || p.category === selectedCategory)).length;
+        const unregCount = allProducts.filter(p =>
+          !p.barcode &&
+          (selectedCategory === '전체' || p.category === selectedCategory) &&
+          (!onlyInStock || (p.store_stock || 0) > 0) &&
+          matchesSeasonFilter(p, onlyThisSeason, specificSeason)
+        ).length;
         regBanner.style.display = 'block';
-        regBanner.textContent = `바코드 등록모드 켜짐 · 현재 카테고리 미등록 상품 ${unregCount}개 (카드에서 "📷 바코드 등록"을 눌러 바로 찍으세요)`;
+        regBanner.textContent = `바코드 등록모드 켜짐 · 조건에 맞는 미등록 상품 ${unregCount}개`;
       } else {
         regBanner.style.display = 'none';
       }
@@ -307,6 +373,8 @@
         filtered = allProducts.filter(p => {
           if (selectedCategory !== '전체' && p.category !== selectedCategory) return false;
           if (isRegMode && p.barcode) return false;
+          if (onlyInStock && (p.store_stock || 0) <= 0) return false;
+          if (!matchesSeasonFilter(p, onlyThisSeason, specificSeason)) return false;
           if (!rawQ) return true;
           const rawTarget = [p.category, p.series, p.name, p.color, p.option_value, p.barcode].join(' ').toLowerCase();
           const normTarget = rawTarget.replace(/\s+/g, '');
@@ -316,7 +384,7 @@
 
       const container = document.getElementById('product-list');
       if (!filtered.length) {
-        container.innerHTML = '<div class="status-box">표시할 상품이 없습니다.</div>';
+        container.innerHTML = '<div class="status-box">조건에 맞는 상품이 없습니다.</div>';
         return;
       }
 
@@ -334,6 +402,7 @@
             </div>
             <div class="stock-row">
               <span class="badge badge-store ${lowClass}">매장 ${p.store_stock}</span>
+              ${p.dp_stock ? `<span class="badge badge-dp">DP ${p.dp_stock}</span>` : ''}
               <span class="badge badge-wh">세진 ${p.sejin_stock}</span>
               <span class="badge badge-wh">세영 ${p.seyoung_stock}</span>
             </div>
@@ -505,8 +574,6 @@
 
     function getActiveVideoTrack() {
       if (nativeStream) return nativeStream.getVideoTracks()[0];
-      const v = document.querySelector('#reader video');
-      if (v && v.srcObject) return v.srcObject.getVideoTracks()[0];
       return null;
     }
 
@@ -541,6 +608,100 @@
       }
     }
 
+    function getRotatedCanvas(videoEl) {
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+      const maxDim = 960;
+      const scale = Math.min(1, maxDim / Math.max(vw, vh));
+      const w = Math.round(vw * scale);
+      const h = Math.round(vh * scale);
+
+      if (!rotCanvas) rotCanvas = document.createElement('canvas');
+      rotCanvas.width = h;
+      rotCanvas.height = w;
+      const ctx = rotCanvas.getContext('2d', { willReadFrequently: true });
+      ctx.save();
+      ctx.translate(h / 2, w / 2);
+      ctx.rotate(Math.PI / 2);
+      ctx.drawImage(videoEl, -w / 2, -h / 2, w, h);
+      ctx.restore();
+      return rotCanvas;
+    }
+
+    function getNormalCanvas(videoEl) {
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+      const maxDim = 960;
+      const scale = Math.min(1, maxDim / Math.max(vw, vh));
+      const w = Math.round(vw * scale);
+      const h = Math.round(vh * scale);
+
+      if (!scanCanvas) scanCanvas = document.createElement('canvas');
+      scanCanvas.width = w;
+      scanCanvas.height = h;
+      const ctx = scanCanvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(videoEl, 0, 0, w, h);
+      return scanCanvas;
+    }
+
+    function initZxingReader() {
+      if (zxingReader || !window.ZXing) return zxingReader;
+      const hints = new Map();
+      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
+        ZXing.BarcodeFormat.EAN_13,
+        ZXing.BarcodeFormat.EAN_8,
+        ZXing.BarcodeFormat.CODE_128,
+        ZXing.BarcodeFormat.CODE_39,
+        ZXing.BarcodeFormat.UPC_A,
+        ZXing.BarcodeFormat.QR_CODE
+      ]);
+      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
+      zxingReader = new ZXing.MultiFormatReader();
+      zxingReader.setHints(hints);
+      return zxingReader;
+    }
+
+    let isScanningFrame = false;
+    function startScanLoop(videoEl) {
+      if (nativeDetectTimer) clearInterval(nativeDetectTimer);
+      scanTick = 0;
+      isScanningFrame = false;
+      nativeDetectTimer = setInterval(async () => {
+        if (isScanningFrame || !nativeStream || videoEl.readyState < 2 || !videoEl.videoWidth) return;
+        isScanningFrame = true;
+        try {
+        const isVerticalPass = (scanTick++ % 2) === 1;
+        let detectedCode = '';
+
+        if (nativeDetector) {
+          try {
+            const target = isVerticalPass ? getRotatedCanvas(videoEl) : videoEl;
+            const barcodes = await nativeDetector.detect(target);
+            if (barcodes && barcodes.length && barcodes[0].rawValue) {
+              detectedCode = barcodes[0].rawValue;
+            }
+          } catch {}
+        } else if (window.ZXing) {
+          try {
+            const reader = initZxingReader();
+            const canvas = isVerticalPass ? getRotatedCanvas(videoEl) : getNormalCanvas(videoEl);
+            const lum = new ZXing.HTMLCanvasElementLuminanceSource(canvas);
+            const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(lum));
+            const result = reader.decodeWithState(bitmap);
+            if (result && result.getText) detectedCode = result.getText();
+          } catch {}
+        }
+
+        if (detectedCode) {
+          stopScanner(false, false);
+          onBarcodeDetected(detectedCode);
+        }
+        } finally {
+          isScanningFrame = false;
+        }
+      }, 130);
+    }
+
     async function openScanner(targetProductId) {
       directBindProductId = targetProductId || null;
       const box = document.getElementById('scanner-box');
@@ -549,77 +710,43 @@
         const p = allProducts.find(x => x.id === directBindProductId);
         titleEl.textContent = `[등록] ${p ? p.name : ''} 바코드를 비춰주세요`;
       } else {
-        titleEl.textContent = '바코드 또는 택에 카메라를 비춰주세요';
+        titleEl.textContent = '바코드(가로·세로 모두 인식) 또는 택에 카메라를 비춰주세요';
       }
 
-      if (box.style.display === 'block' && !directBindProductId) return stopScanner();
-      stopScanner(true);
+      if (box.style.display === 'block' && !directBindProductId) return stopScanner(false, false);
       box.style.display = 'block';
-      currentZoom = 1;
-      torchOn = false;
-      document.getElementById('zoom-label').textContent = '1x';
 
-      // Android Chrome 등 네이티브 BarcodeDetector 지원 시 초고속(0.05초) 스캔 사용
-      if ('BarcodeDetector' in window) {
+      if (!nativeDetector && 'BarcodeDetector' in window) {
         try {
           const supported = await window.BarcodeDetector.getSupportedFormats();
           const wanted = ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'qr_code'].filter(f => supported.includes(f));
-          if (wanted.length) {
-            const detector = new window.BarcodeDetector({ formats: wanted });
-            nativeStream = await navigator.mediaDevices.getUserMedia({
-              video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
-            });
-            const videoEl = document.getElementById('native-video');
-            videoEl.srcObject = nativeStream;
-            videoEl.style.display = 'block';
-            document.getElementById('reader').style.display = 'none';
-            await videoEl.play();
-
-            nativeDetectTimer = setInterval(async () => {
-              if (!nativeStream || videoEl.readyState < 2) return;
-              try {
-                const barcodes = await detector.detect(videoEl);
-                if (barcodes && barcodes.length && barcodes[0].rawValue) {
-                  const code = barcodes[0].rawValue;
-                  stopScanner();
-                  onBarcodeDetected(code);
-                }
-              } catch {}
-            }, 120);
-            return;
-          }
+          if (wanted.length) nativeDetector = new window.BarcodeDetector({ formats: wanted });
         } catch {}
       }
 
-      // iOS Safari 등 미지원 브라우저는 1D 최적화 html5-qrcode 사용
-      document.getElementById('native-video').style.display = 'none';
-      document.getElementById('reader').style.display = 'block';
-      const formats = [
-        Html5QrcodeSupportedFormats.EAN_13,
-        Html5QrcodeSupportedFormats.EAN_8,
-        Html5QrcodeSupportedFormats.CODE_128,
-        Html5QrcodeSupportedFormats.CODE_39,
-        Html5QrcodeSupportedFormats.UPC_A,
-        Html5QrcodeSupportedFormats.QR_CODE
-      ];
-      html5QrCode = new Html5Qrcode('reader', { formatsToSupport: formats });
-      html5QrCode.start(
-        { facingMode: 'environment' },
-        {
-          fps: 20,
-          videoConstraints: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
-        },
-        decodedText => {
-          stopScanner();
-          onBarcodeDetected(decodedText);
-        }
-      ).catch(err => {
+      const videoEl = document.getElementById('native-video');
+      if (nativeStream) {
+        videoEl.style.display = 'block';
+        if (videoEl.paused) { try { await videoEl.play(); } catch {} }
+        startScanLoop(videoEl);
+        return;
+      }
+
+      try {
+        nativeStream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+        });
+        videoEl.srcObject = nativeStream;
+        videoEl.style.display = 'block';
+        await videoEl.play();
+        startScanLoop(videoEl);
+      } catch (err) {
         box.style.display = 'none';
-        showToast('카메라 권한을 허용해 주세요: ' + err);
-      });
+        showToast('카메라 권한을 허용해 주세요: ' + err.message);
+      }
     }
 
-    function stopScanner(keepBox) {
+    function stopScanner(keepBox, releaseCamera) {
       if (!keepBox) {
         document.getElementById('scanner-box').style.display = 'none';
         directBindProductId = null;
@@ -628,14 +755,10 @@
         clearInterval(nativeDetectTimer);
         nativeDetectTimer = null;
       }
-      if (nativeStream) {
+      if (releaseCamera && nativeStream) {
         nativeStream.getTracks().forEach(t => t.stop());
         nativeStream = null;
-      }
-      document.getElementById('native-video').style.display = 'none';
-      if (html5QrCode) {
-        html5QrCode.stop().catch(() => {});
-        html5QrCode = null;
+        document.getElementById('native-video').style.display = 'none';
       }
     }
 
@@ -653,9 +776,7 @@
     }
 
     async function scanTagText() {
-      const video = document.getElementById('native-video').style.display !== 'none'
-        ? document.getElementById('native-video')
-        : document.querySelector('#reader video');
+      const video = document.getElementById('native-video');
       if (!video || !video.videoWidth) return showToast('카메라 화면이 준비되지 않았습니다.');
 
       const btn = document.getElementById('ocr-btn');
@@ -704,7 +825,7 @@
 
         ocrRankedIds = scored.map(x => x.id);
         document.getElementById('search-input').value = '';
-        stopScanner();
+        stopScanner(false, false);
         renderProducts();
         showToast('택 문자(' + tokens.slice(0, 4).join(', ') + ')로 후보 ' + scored.length + '개를 찾았습니다.');
       } catch (err) {
@@ -715,6 +836,7 @@
       }
     }
 
+    initSeasonFilterUI();
     renderCategories();
     loadProducts();
   </script>
