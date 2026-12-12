@@ -247,7 +247,7 @@
         while (true) {
           const { data, error } = await db
             .from('products')
-            .select('*')
+            .select('id,category,series,name,color,option_value,retail_price,store_price,no_tax_price,store_stock,dp_stock,sejin_stock,seyoung_stock,barcode')
             .order('id', { ascending: true })
             .range(from, from + pageSize - 1);
           if (error) throw error;
@@ -364,6 +364,14 @@
 
       const rawQ = document.getElementById('search-input').value.trim().toLowerCase();
       const normQ = normalizeSearchText(rawQ);
+      const container = document.getElementById('product-list');
+
+      const hasOcr = ocrRankedIds && ocrRankedIds.length && !rawQ;
+      const isIdleHome = selectedCategory === '전체' && !rawQ && !onlyInStock && !onlyThisSeason && !specificSeason && !isRegMode && !hasOcr;
+      if (isIdleHome) {
+        container.innerHTML = `<div class="status-box">바코드를 스캔하거나 위 카테고리·검색어를 입력해 상품을 찾아보세요.<br><span style="font-size:12px; color:#64748b;">총 ${allProducts.length.toLocaleString()}개 상품이 준비되어 있습니다.</span></div>`;
+        return;
+      }
 
       let filtered;
       if (ocrRankedIds && ocrRankedIds.length && !rawQ) {
@@ -382,7 +390,6 @@
         }).slice(0, 60);
       }
 
-      const container = document.getElementById('product-list');
       if (!filtered.length) {
         container.innerHTML = '<div class="status-box">조건에 맞는 상품이 없습니다.</div>';
         return;
@@ -502,6 +509,12 @@
           const { error: updErr } = await db.from('products').update(updateFields).eq('id', c.id);
           if (updErr) throw updErr;
 
+          const localItem = allProducts.find(x => x.id === c.id);
+          if (localItem) {
+            localItem.store_stock = newStore;
+            if (updateFields.barcode) localItem.barcode = updateFields.barcode;
+          }
+
           const unitPrice = getUnitPrice(cur, c.addString);
           await db.from('inventory_logs').insert({
             action_type: '매장판매',
@@ -530,7 +543,7 @@
 
         cart = [];
         lastScannedBarcode = '';
-        await loadProducts();
+        renderProducts();
         renderCart();
         showToast(restockAlerts.length ? '차감 완료! 자동 재고요청: ' + restockAlerts.join(', ') : '판매 완료! DB 재고가 차감되었습니다.');
       } catch (err) {
@@ -562,8 +575,10 @@
         updated_at: new Date().toISOString()
       }).eq('id', id);
       if (error) return showToast('오류: ' + error.message);
+      const localItem = allProducts.find(x => x.id === id);
+      if (localItem) localItem.barcode = code;
       lastScannedBarcode = '';
-      await loadProducts();
+      renderProducts();
       showToast('바코드(' + code + ')가 DB에 저장되었습니다!');
     }
 
