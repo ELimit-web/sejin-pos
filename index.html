@@ -210,11 +210,23 @@
       }
     }
 
+    function normalizeSearchText(str) {
+      return String(str || '')
+        .toLowerCase()
+        .replace(/\s+/g, '')
+        .replace(/^ax/, 'astrox')
+        .replace(/^nf/, 'nanoflare')
+        .replace(/^arc/, 'arcsaber');
+    }
+
     function renderProducts() {
-      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const rawQ = document.getElementById('search-input').value.trim().toLowerCase();
+      const normQ = normalizeSearchText(rawQ);
       const filtered = allProducts.filter(p => {
-        if (!q) return true;
-        return [p.series, p.name, p.color, p.weight, p.barcode].join(' ').toLowerCase().includes(q);
+        if (!rawQ) return true;
+        const rawTarget = [p.series, p.name, p.color, p.weight, p.barcode].join(' ').toLowerCase();
+        const normTarget = rawTarget.replace(/\s+/g, '');
+        return rawTarget.includes(rawQ) || normTarget.includes(normQ);
       }).slice(0, 60);
 
       const container = document.getElementById('product-list');
@@ -375,15 +387,38 @@
       }
     }
 
-    function toggleScanner() {
+   function toggleScanner() {
       const box = document.getElementById('scanner-box');
       if (box.style.display === 'block') return stopScanner();
       box.style.display = 'block';
 
-      html5QrCode = new Html5Qrcode('reader');
+      const formats = [
+        Html5QrcodeSupportedFormats.EAN_13,
+        Html5QrcodeSupportedFormats.EAN_8,
+        Html5QrcodeSupportedFormats.CODE_128,
+        Html5QrcodeSupportedFormats.CODE_39,
+        Html5QrcodeSupportedFormats.UPC_A,
+        Html5QrcodeSupportedFormats.UPC_E,
+        Html5QrcodeSupportedFormats.ITF,
+        Html5QrcodeSupportedFormats.QR_CODE
+      ];
+
+      html5QrCode = new Html5Qrcode('reader', {
+        formatsToSupport: formats,
+        experimentalFeatures: { useBarCodeDetectorIfSupported: true }
+      });
+
       html5QrCode.start(
         { facingMode: 'environment' },
-        { fps: 12, qrbox: { width: 280, height: 150 } },
+        {
+          fps: 15,
+          qrbox: { width: 300, height: 100 },
+          videoConstraints: {
+            facingMode: 'environment',
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        },
         decodedText => {
           stopScanner();
           onBarcodeDetected(decodedText);
