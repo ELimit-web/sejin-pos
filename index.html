@@ -277,8 +277,25 @@
       }
     }
 
+    function getApparelDiscountInfo(p) {
+      if (p.category !== '의류' || p.store_price > 0 || !(p.retail_price > 0)) return null;
+      const nameUpper = String(p.name || '').toUpperCase().trim();
+      const isPromo = nameUpper.startsWith('269TR') && p.retail_price <= 30000;
+      const rate = isPromo ? 0.10 : 0.15;
+      const discounted = Math.floor((p.retail_price * (1 - rate)) / 1000) * 1000;
+      return { price: discounted, rateText: isPromo ? '10%할인' : '15%할인', retail: p.retail_price };
+    }
+
     function getUnitPrice(p, addString) {
-      const base = isNoTax && p.no_tax_price > 0 ? p.no_tax_price : (p.store_price > 0 ? p.store_price : p.retail_price);
+      let base;
+      if (isNoTax && p.no_tax_price > 0) {
+        base = p.no_tax_price;
+      } else if (p.store_price > 0) {
+        base = p.store_price;
+      } else {
+        const appDisc = getApparelDiscountInfo(p);
+        base = appDisc ? appDisc.price : p.retail_price;
+      }
       return (base || 0) + (addString ? 15000 : 0);
     }
 
@@ -414,7 +431,12 @@
 
       container.innerHTML = filtered.map(p => {
         const price = getUnitPrice(p, false);
-        const priceLabel = isNoTax && p.no_tax_price > 0 ? 'NO TAX' : (p.store_price > 0 ? '매장가' : '소비자/공급가');
+        const appDisc = getApparelDiscountInfo(p);
+        const priceLabel = isNoTax && p.no_tax_price > 0
+          ? 'NO TAX'
+          : (p.store_price > 0
+              ? '매장가'
+              : (appDisc ? `매장가 ${appDisc.rateText} · 정가 ${appDisc.retail.toLocaleString()}원` : '소비자/공급가'));
         const lowClass = p.store_stock <= 1 ? 'low' : '';
         const canRestock = p.store_stock <= 1 && (p.sejin_stock > 0 || p.seyoung_stock > 0);
         const isOcrMatch = ocrRankedIds && ocrRankedIds.includes(p.id);
