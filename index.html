@@ -8,7 +8,7 @@
   <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-    html, body { margin: 0; padding: 0; width: 100%; overflow-x: hidden; background: #f3f5f8; color: #1e293b; }
+    html, body { margin: 0; padding: 0 0 84px 0; width: 100%; overflow-x: hidden; background: #f3f5f8; color: #1e293b; }
     header {
       background: #0f172a; color: #fff; padding: 12px 16px;
       display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap;
@@ -87,10 +87,18 @@
     .total-box { display: flex; justify-content: space-between; font-size: 18px; font-weight: 700; margin: 14px 0; }
     .status-box { background: #fff; padding: 16px; border-radius: 12px; border: 1px solid #e2e8f0; color: #334155; font-size: 14px; }
     .toast {
-      position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+      position: fixed; bottom: 82px; left: 50%; transform: translateX(-50%);
       background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 10px;
       display: none; z-index: 999; max-width: 90%; font-size: 14px;
     }
+    .fab-scan {
+      position: fixed; right: 18px; bottom: 20px; z-index: 950;
+      background: #0f172a; color: #fff; border: none; border-radius: 999px;
+      padding: 14px 20px; font-size: 15px; font-weight: 700; cursor: pointer;
+      box-shadow: 0 6px 18px rgba(15, 23, 42, 0.3);
+      display: flex; align-items: center; gap: 6px;
+    }
+    .fab-scan:active { transform: scale(0.96); }
     @media (max-width: 900px) {
       .container { grid-template-columns: 1fr; padding: 12px; }
       .cart-panel { position: static; }
@@ -120,7 +128,12 @@
         <label><input id="chk-thisseason" type="checkbox" onchange="renderProducts()"> <span id="this-year-label">올해 제품만</span></label>
         <select id="season-code-filter" onchange="renderProducts()"></select>
       </div>
-      <div id="reg-banner" class="reg-banner"></div>
+      <div id="reg-banner" class="reg-banner">
+        <span id="reg-banner-text"></span>
+        <label style="margin-left:10px; display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+          <input id="chk-include-reg" type="checkbox" onchange="renderProducts()"> 등록된 상품도 보기
+        </label>
+      </div>
       <div class="search-bar">
         <input id="search-input" type="text" placeholder="모델명, 색상, 사이즈/무게, 바코드 검색..." oninput="onSearchInput()" onkeydown="handleSearchKey(event)">
         <button class="btn btn-dark" onclick="openScanner(null)">카메라 스캔</button>
@@ -156,6 +169,7 @@
     </div>
   </div>
 
+  <button class="fab-scan" onclick="openScanner(null)" aria-label="카메라 스캔">📷 스캔</button>
   <div id="toast" class="toast"></div>
 
   <script>
@@ -331,7 +345,9 @@
       const matched = allProducts.find(p => p.barcode === code);
       if (matched) {
         if (isRegMode) {
-          showToast('이미 등록된 바코드입니다: ' + matched.name);
+          document.getElementById('search-input').value = code;
+          renderProducts();
+          showToast('이미 등록된 바코드입니다: ' + matched.name + ' (아래에서 수정/삭제 가능)');
         } else {
           addToCart(matched.id);
           showToast('인식 완료: ' + matched.name);
@@ -349,6 +365,7 @@
       const specificSeason = document.getElementById('season-code-filter').value;
 
       const regBanner = document.getElementById('reg-banner');
+      const includeReg = document.getElementById('chk-include-reg').checked;
       if (isRegMode) {
         const unregCount = allProducts.filter(p =>
           !p.barcode &&
@@ -357,7 +374,7 @@
           matchesSeasonFilter(p, onlyThisSeason, specificSeason)
         ).length;
         regBanner.style.display = 'block';
-        regBanner.textContent = `바코드 등록모드 켜짐 · 조건에 맞는 미등록 상품 ${unregCount}개`;
+        document.getElementById('reg-banner-text').textContent = `바코드 등록모드 켜짐 · 미등록 ${unregCount}개`;
       } else {
         regBanner.style.display = 'none';
       }
@@ -380,7 +397,7 @@
       } else {
         filtered = allProducts.filter(p => {
           if (selectedCategory !== '전체' && p.category !== selectedCategory) return false;
-          if (isRegMode && p.barcode) return false;
+          if (isRegMode && !includeReg && !rawQ && p.barcode) return false;
           if (onlyInStock && (p.store_stock || 0) <= 0) return false;
           if (!matchesSeasonFilter(p, onlyThisSeason, specificSeason)) return false;
           if (!rawQ) return true;
@@ -418,7 +435,11 @@
             </div>
             <div class="card-actions">
               ${isRegMode
-                ? `<button class="btn btn-reg" onclick="openScanner(${p.id})">바코드 등록</button>`
+                ? (p.barcode
+                    ? `<button class="btn btn-outline" style="flex:1; border-color:#d97706; color:#b45309;" onclick="openScanner(${p.id})">바코드 재스캔</button>
+                       <button class="btn btn-outline" onclick="editBarcodePrompt(${p.id})">직접수정</button>
+                       <button class="btn btn-outline" style="color:#b91c1c; border-color:#fca5a5;" onclick="clearBarcode(${p.id})">삭제</button>`
+                    : `<button class="btn btn-reg" onclick="openScanner(${p.id})">바코드 등록</button>`)
                 : `<button class="btn btn-primary" style="flex:1;" onclick="addToCart(${p.id})">+ 담기</button>`
               }
               ${canRestock && !isRegMode ? `<button class="btn btn-warn" onclick="sendRestock(${p.id})">보충요청</button>` : ''}
@@ -587,6 +608,33 @@
       await saveBarcodeToDb(id, lastScannedBarcode);
     }
 
+    async function editBarcodePrompt(id) {
+      const p = allProducts.find(x => x.id === id);
+      if (!p) return;
+      const next = prompt(`${p.name}의 새 바코드를 입력하세요 (비우고 확인하면 삭제):`, p.barcode || '');
+      if (next === null) return;
+      const trimmed = next.trim();
+      if (!trimmed) {
+        await clearBarcode(id, true);
+      } else {
+        await saveBarcodeToDb(id, trimmed);
+      }
+    }
+
+    async function clearBarcode(id, skipConfirm) {
+      const p = allProducts.find(x => x.id === id);
+      if (!p) return;
+      if (!skipConfirm && !confirm(`${p.name}의 바코드(${p.barcode})를 삭제할까요?`)) return;
+      const { error } = await db.from('products').update({
+        barcode: null,
+        updated_at: new Date().toISOString()
+      }).eq('id', id);
+      if (error) return showToast('오류: ' + error.message);
+      p.barcode = null;
+      renderProducts();
+      showToast('바코드가 삭제되었습니다.');
+    }
+
     function getActiveVideoTrack() {
       if (nativeStream) return nativeStream.getVideoTracks()[0];
       return null;
@@ -730,6 +778,7 @@
 
       if (box.style.display === 'block' && !directBindProductId) return stopScanner(false, false);
       box.style.display = 'block';
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
       if (!nativeDetector && 'BarcodeDetector' in window) {
         try {
