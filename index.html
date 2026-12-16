@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
   <title>세진 매장 POS</title>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="https://unpkg.com/@zxing/library@0.21.3/umd/index.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.2/dist/iife/polyfill.min.js"></script>
   <style>
     * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     html, body { margin: 0; padding: 0 0 84px 0; width: 100%; overflow-x: hidden; background: #f3f5f8; color: #1e293b; }
@@ -99,9 +99,24 @@
       display: flex; align-items: center; gap: 6px;
     }
     .fab-scan:active { transform: scale(0.96); }
+    .cart-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .cart-head h2 { margin: 0; font-size: 17px; }
+    .cart-toggle-btn { display: none; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; color: #334155; }
     @media (max-width: 900px) {
       .container { grid-template-columns: 1fr; padding: 12px; }
       .cart-panel { position: static; }
+      .cart-panel.has-items {
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 900;
+        border-radius: 16px 16px 0 0; padding: 12px 14px 14px;
+        box-shadow: 0 -6px 24px rgba(15, 23, 42, 0.2);
+        max-height: 46vh; overflow-y: auto;
+      }
+      .cart-panel.has-items .cart-toggle-btn { display: inline-block; }
+      .cart-panel.has-items.collapsed #cart-items { display: none; }
+      .cart-panel.has-items.collapsed .total-box { margin: 8px 0; }
+      body.has-cart { padding-bottom: 260px; }
+      body.has-cart .fab-scan { bottom: auto; top: 68px; right: 12px; padding: 10px 15px; font-size: 13px; }
+      body.has-cart .toast { bottom: auto; top: 70px; }
     }
     @media (max-width: 640px) {
       .product-list { grid-template-columns: 1fr; }
@@ -158,8 +173,11 @@
       <div id="product-list" class="product-list"><div class="status-box">불러오는 중...</div></div>
     </div>
 
-    <div class="cart-panel">
-      <h2>장바구니 (<span id="cart-count">0</span>)</h2>
+    <div id="cart-panel" class="cart-panel">
+      <div class="cart-head">
+        <h2>장바구니 (<span id="cart-count">0</span>)</h2>
+        <button id="cart-collapse-btn" class="cart-toggle-btn" onclick="toggleCartCollapse()">접기</button>
+      </div>
       <div id="cart-items"><div style="color:#94a3b8; font-size:14px;">담긴 상품이 없습니다.</div></div>
       <div class="total-box">
         <span>합계</span>
@@ -190,10 +208,8 @@
 
     let nativeStream = null;
     let nativeDetector = null;
-    let zxingReader = null;
     let nativeDetectTimer = null;
     let scanTick = 0;
-    let scanCanvas = null;
     let rotCanvas = null;
     let currentZoom = 1;
     let torchOn = false;
@@ -281,9 +297,21 @@
       if (p.category !== '의류' || p.store_price > 0 || !(p.retail_price > 0)) return null;
       const nameUpper = String(p.name || '').toUpperCase().trim();
       const isPromo = nameUpper.startsWith('269TR') && p.retail_price <= 30000;
-      const rate = isPromo ? 0.10 : 0.15;
-      const discounted = Math.floor((p.retail_price * (1 - rate)) / 1000) * 1000;
-      return { price: discounted, rateText: isPromo ? '10%할인' : '15%할인', retail: p.retail_price };
+      if (isPromo) {
+        const discounted = Math.floor((p.retail_price * 0.90) / 1000) * 1000;
+        return {
+          price: discounted,
+          rateText: `10%할인 · 정가 ${p.retail_price.toLocaleString()}원`,
+          retail: p.retail_price
+        };
+      }
+      const step1 = Math.floor((p.retail_price * 0.85) / 1000) * 1000;
+      const discounted = Math.floor((step1 * 0.95) / 1000) * 1000;
+      return {
+        price: discounted,
+        rateText: `15%+추가5%할인 · 15%가 ${step1.toLocaleString()}원 · 정가 ${p.retail_price.toLocaleString()}원`,
+        retail: p.retail_price
+      };
     }
 
     function getUnitPrice(p, addString) {
@@ -436,7 +464,7 @@
           ? 'NO TAX'
           : (p.store_price > 0
               ? '매장가'
-              : (appDisc ? `매장가 ${appDisc.rateText} · 정가 ${appDisc.retail.toLocaleString()}원` : '소비자/공급가'));
+              : (appDisc ? `매장가 ${appDisc.rateText}` : '소비자/공급가'));
         const lowClass = p.store_stock <= 1 ? 'low' : '';
         const canRestock = p.store_stock <= 1 && (p.sejin_stock > 0 || p.seyoung_stock > 0);
         const isOcrMatch = ocrRankedIds && ocrRankedIds.includes(p.id);
@@ -480,7 +508,7 @@
         existing.qty += 1;
       } else {
         cart.push({
-          id: p.id, name: p.name, color: p.color, option_value: p.option_value,
+          id: p.id, category: p.category, name: p.name, color: p.color, option_value: p.option_value,
           qty: 1, addString: false,
           barcodeToBind: lastScannedBarcode && !p.barcode ? lastScannedBarcode : ''
         });
@@ -499,10 +527,23 @@
       renderCart();
     }
 
+    function toggleCartCollapse() {
+      const panel = document.getElementById('cart-panel');
+      const collapsed = panel.classList.toggle('collapsed');
+      document.getElementById('cart-collapse-btn').textContent = collapsed ? '펼치기' : '접기';
+    }
+
     function renderCart() {
+      const panel = document.getElementById('cart-panel');
       const container = document.getElementById('cart-items');
       document.getElementById('cart-count').textContent = cart.reduce((s, c) => s + c.qty, 0);
-      if (!cart.length) {
+
+      const hasItems = cart.length > 0;
+      panel.classList.toggle('has-items', hasItems);
+      document.body.classList.toggle('has-cart', hasItems);
+      if (!hasItems) {
+        panel.classList.remove('collapsed');
+        document.getElementById('cart-collapse-btn').textContent = '접기';
         container.innerHTML = '<div style="color:#94a3b8; font-size:14px;">담긴 상품이 없습니다.</div>';
         document.getElementById('cart-total').textContent = '0원';
         return;
@@ -511,7 +552,9 @@
       let total = 0;
       container.innerHTML = cart.map((c, idx) => {
         const p = allProducts.find(x => x.id === c.id) || c;
-        const unit = getUnitPrice(p, c.addString);
+        const cat = p.category || c.category || '';
+        const isRacket = cat === '라켓' || cat === '테니스라켓';
+        const unit = getUnitPrice(p, isRacket && c.addString);
         total += unit * c.qty;
         return `
           <div class="cart-item">
@@ -520,7 +563,9 @@
               <span>${(unit * c.qty).toLocaleString()}원</span>
             </div>
             <div class="cart-item-sub">
-              <label><input type="checkbox" ${c.addString ? 'checked' : ''} onchange="toggleItemString(${idx})"> 스트링(+15,000)</label>
+              ${isRacket
+                ? `<label><input type="checkbox" ${c.addString ? 'checked' : ''} onchange="toggleItemString(${idx})"> 스트링(+15,000)</label>`
+                : `<span></span>`}
               <div class="qty-ctrl">
                 <button onclick="changeQty(${idx}, -1)">-</button>
                 <span>${c.qty}</span>
@@ -696,7 +741,7 @@
     function getRotatedCanvas(videoEl) {
       const vw = videoEl.videoWidth;
       const vh = videoEl.videoHeight;
-      const maxDim = 960;
+      const maxDim = 1600;
       const scale = Math.min(1, maxDim / Math.max(vw, vh));
       const w = Math.round(vw * scale);
       const h = Math.round(vh * scale);
@@ -713,78 +758,27 @@
       return rotCanvas;
     }
 
-    function getNormalCanvas(videoEl) {
-      const vw = videoEl.videoWidth;
-      const vh = videoEl.videoHeight;
-      const maxDim = 960;
-      const scale = Math.min(1, maxDim / Math.max(vw, vh));
-      const w = Math.round(vw * scale);
-      const h = Math.round(vh * scale);
-
-      if (!scanCanvas) scanCanvas = document.createElement('canvas');
-      scanCanvas.width = w;
-      scanCanvas.height = h;
-      const ctx = scanCanvas.getContext('2d', { willReadFrequently: true });
-      ctx.drawImage(videoEl, 0, 0, w, h);
-      return scanCanvas;
-    }
-
-    function initZxingReader() {
-      if (zxingReader || !window.ZXing) return zxingReader;
-      const hints = new Map();
-      hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS, [
-        ZXing.BarcodeFormat.EAN_13,
-        ZXing.BarcodeFormat.EAN_8,
-        ZXing.BarcodeFormat.CODE_128,
-        ZXing.BarcodeFormat.CODE_39,
-        ZXing.BarcodeFormat.UPC_A,
-        ZXing.BarcodeFormat.QR_CODE
-      ]);
-      hints.set(ZXing.DecodeHintType.TRY_HARDER, true);
-      zxingReader = new ZXing.MultiFormatReader();
-      zxingReader.setHints(hints);
-      return zxingReader;
-    }
-
     let isScanningFrame = false;
     function startScanLoop(videoEl) {
       if (nativeDetectTimer) clearInterval(nativeDetectTimer);
       scanTick = 0;
       isScanningFrame = false;
       nativeDetectTimer = setInterval(async () => {
-        if (isScanningFrame || !nativeStream || videoEl.readyState < 2 || !videoEl.videoWidth) return;
+        if (isScanningFrame || !nativeStream || !nativeDetector || videoEl.readyState < 2 || !videoEl.videoWidth) return;
         isScanningFrame = true;
         try {
-        const isVerticalPass = (scanTick++ % 2) === 1;
-        let detectedCode = '';
-
-        if (nativeDetector) {
-          try {
-            const target = isVerticalPass ? getRotatedCanvas(videoEl) : videoEl;
-            const barcodes = await nativeDetector.detect(target);
-            if (barcodes && barcodes.length && barcodes[0].rawValue) {
-              detectedCode = barcodes[0].rawValue;
-            }
-          } catch {}
-        } else if (window.ZXing) {
-          try {
-            const reader = initZxingReader();
-            const canvas = isVerticalPass ? getRotatedCanvas(videoEl) : getNormalCanvas(videoEl);
-            const lum = new ZXing.HTMLCanvasElementLuminanceSource(canvas);
-            const bitmap = new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(lum));
-            const result = reader.decodeWithState(bitmap);
-            if (result && result.getText) detectedCode = result.getText();
-          } catch {}
-        }
-
-        if (detectedCode) {
-          stopScanner(false, false);
-          onBarcodeDetected(detectedCode);
-        }
-        } finally {
+          const isVerticalPass = (scanTick++ % 2) === 1;
+          const target = isVerticalPass ? getRotatedCanvas(videoEl) : videoEl;
+          const barcodes = await nativeDetector.detect(target);
+          if (barcodes && barcodes.length && barcodes[0].rawValue) {
+            const code = barcodes[0].rawValue;
+            stopScanner(false, false);
+            onBarcodeDetected(code);
+          }
+        } catch {} finally {
           isScanningFrame = false;
         }
-      }, 130);
+      }, 150);
     }
 
     async function openScanner(targetProductId) {
@@ -805,9 +799,12 @@
       if (!nativeDetector && 'BarcodeDetector' in window) {
         try {
           const supported = await window.BarcodeDetector.getSupportedFormats();
-          const wanted = ['ean_13', 'ean_8', 'code_128', 'code_39', 'upc_a', 'qr_code'].filter(f => supported.includes(f));
-          if (wanted.length) nativeDetector = new window.BarcodeDetector({ formats: wanted });
-        } catch {}
+          const wanted = ['code_128', 'ean_13', 'ean_8', 'code_39', 'upc_a', 'itf', 'codabar', 'qr_code']
+            .filter(f => supported.includes(f));
+          nativeDetector = new window.BarcodeDetector(wanted.length ? { formats: wanted } : undefined);
+        } catch (err) {
+          showToast('스캐너 초기화 오류: ' + err.message);
+        }
       }
 
       const videoEl = document.getElementById('native-video');
@@ -820,8 +817,18 @@
 
       try {
         nativeStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
+          video: {
+            facingMode: 'environment',
+            width: { ideal: 1920 },
+            height: { ideal: 1080 }
+          }
         });
+        try {
+          const track = nativeStream.getVideoTracks()[0];
+          if (track && track.applyConstraints) {
+            await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+          }
+        } catch {}
         videoEl.srcObject = nativeStream;
         videoEl.style.display = 'block';
         await videoEl.play();
