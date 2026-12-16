@@ -52,7 +52,14 @@
     #scanner-box { display: none; background: #fff; padding: 12px; border-radius: 12px; margin-bottom: 12px; border: 1px solid #cbd5e1; }
     .scanner-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; gap: 6px; flex-wrap: wrap; }
     .scanner-tools { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
-    #native-video { width: 100%; max-height: 360px; object-fit: cover; border-radius: 10px; display: none; background: #000; }
+    .scanner-wrap { position: relative; width: 100%; border-radius: 10px; overflow: hidden; background: #000; }
+    #native-video { width: 100%; max-height: 360px; object-fit: cover; display: none; }
+    .scan-guide {
+      position: absolute; left: 12%; right: 12%; top: 24%; bottom: 24%;
+      border: 2px solid rgba(34, 197, 94, 0.9); border-radius: 10px;
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.25); pointer-events: none;
+    }
+    .scanner-status { font-size: 12px; color: #475569; margin-top: 6px; }
     .reg-banner {
       display: none; background: #fef3c7; border: 1px solid #f59e0b; color: #92400e;
       padding: 10px 14px; border-radius: 10px; margin-bottom: 10px; font-size: 13px; font-weight: 600;
@@ -162,9 +169,17 @@
             <button class="btn btn-outline" style="padding:4px 10px; font-size:12px;" onclick="stopScanner(false, true)">카메라 끄기</button>
           </div>
         </div>
-        <video id="native-video" playsinline muted autoplay></video>
+        <div class="scanner-wrap">
+          <video id="native-video" playsinline muted autoplay></video>
+          <div class="scan-guide"></div>
+        </div>
+        <div id="scanner-status" class="scanner-status">스캔 준비 중...</div>
         <div class="scanner-tools">
-          <button id="ocr-btn" class="btn btn-primary" style="flex:1; font-size:13px;" onclick="scanTagText()">택 문자 읽어서 후보 찾기</button>
+          <button id="ocr-btn" class="btn btn-primary" style="flex:1; font-size:13px;" onclick="scanTagText()">택 문자 읽기</button>
+          <label class="btn btn-warn" style="font-size:13px; display:inline-flex; align-items:center; cursor:pointer;">
+            고화질 사진 스캔
+            <input id="photo-scan-input" type="file" accept="image/*" capture="environment" style="display:none;" onchange="scanPhotoFile(event)">
+          </label>
           <button class="btn btn-outline" style="font-size:13px;" onclick="cycleZoom()">확대 <span id="zoom-label">1x</span></button>
           <button class="btn btn-outline" style="font-size:13px;" onclick="toggleTorch()">플래시</button>
         </div>
@@ -738,10 +753,26 @@
       }
     }
 
+    let cropCanvas = null;
+    function getCenterCropCanvas(videoEl) {
+      const vw = videoEl.videoWidth;
+      const vh = videoEl.videoHeight;
+      const sx = Math.round(vw * 0.10);
+      const sy = Math.round(vh * 0.20);
+      const sw = Math.round(vw * 0.80);
+      const sh = Math.round(vh * 0.60);
+      if (!cropCanvas) cropCanvas = document.createElement('canvas');
+      cropCanvas.width = sw;
+      cropCanvas.height = sh;
+      const ctx = cropCanvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(videoEl, sx, sy, sw, sh, 0, 0, sw, sh);
+      return cropCanvas;
+    }
+
     function getRotatedCanvas(videoEl) {
       const vw = videoEl.videoWidth;
       const vh = videoEl.videoHeight;
-      const maxDim = 1600;
+      const maxDim = 1920;
       const scale = Math.min(1, maxDim / Math.max(vw, vh));
       const w = Math.round(vw * scale);
       const h = Math.round(vh * scale);
@@ -763,48 +794,88 @@
       if (nativeDetectTimer) clearInterval(nativeDetectTimer);
       scanTick = 0;
       isScanningFrame = false;
+      const statusEl = document.getElementById('scanner-status');
+      statusEl.textContent = `스캔 중... (해상도 ${videoEl.videoWidth || '?'}x${videoEl.videoHeight || '?'})`;
       nativeDetectTimer = setInterval(async () => {
         if (isScanningFrame || !nativeStream || !nativeDetector || videoEl.readyState < 2 || !videoEl.videoWidth) return;
         isScanningFrame = true;
         try {
-          const isVerticalPass = (scanTick++ % 2) === 1;
-          const target = isVerticalPass ? getRotatedCanvas(videoEl) : videoEl;
+          const pass = scanTick++ % 3;
+          const target = pass === 0
+            ? getCenterCropCanvas(videoEl)
+            : (pass === 1 ? getRotatedCanvas(videoEl) : videoEl);
           const barcodes = await nativeDetector.detect(target);
           if (barcodes && barcodes.length && barcodes[0].rawValue) {
             const code = barcodes[0].rawValue;
             stopScanner(false, false);
             onBarcodeDetected(code);
           }
-        } catch {} finally {
+        } catch (err) {
+          statusEl.textContent = '스캔 오류: ' + (err && err.message ? err.message : err);
+        } finally {
           isScanningFrame = false;
         }
-      }, 150);
+      }, 140);
+    }
+
+    async function ensureDetector() {
+      if (nativeDetector) return nativeDetector;
+      if (!('BarcodeDetector' in window)) {
+        throw new Error('바코드 감지기 모듈을 불러오지 못했습니다. 새로고침해 주세요.');
+      }
+      const supported = await window.BarcodeDetector.getSupportedFormats();
+      const wanted = ['code_128', 'ean_13', 'ean_8', 'code_39', 'upc_a', 'itf', 'codabar', 'qr_code']
+        .filter(f => supported.includes(f));
+      nativeDetector = new window.BarcodeDetector(wanted.length ? { formats: wanted } : undefined);
+      return nativeDetector;
+    }
+
+    async function scanPhotoFile(event) {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';
+      if (!file) return;
+      const statusEl = document.getElementById('scanner-status');
+      statusEl.textContent = '고화질 사진에서 바코드 찾는 중...';
+      try {
+        const detector = await ensureDetector();
+        const img = new Image();
+        img.src = URL.createObjectURL(file);
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; });
+        const barcodes = await detector.detect(img);
+        URL.revokeObjectURL(img.src);
+        if (barcodes && barcodes.length && barcodes[0].rawValue) {
+          stopScanner(false, false);
+          onBarcodeDetected(barcodes[0].rawValue);
+        } else {
+          statusEl.textContent = '사진에서 바코드를 못 찾았습니다. 바코드가 선명하게 나오도록 다시 찍어보세요.';
+          showToast('바코드를 인식하지 못했습니다. "택 문자 읽기"를 눌러보세요.');
+        }
+      } catch (err) {
+        statusEl.textContent = '사진 스캔 오류: ' + err.message;
+      }
     }
 
     async function openScanner(targetProductId) {
       directBindProductId = targetProductId || null;
       const box = document.getElementById('scanner-box');
       const titleEl = document.getElementById('scanner-title');
+      const statusEl = document.getElementById('scanner-status');
       if (directBindProductId) {
         const p = allProducts.find(x => x.id === directBindProductId);
         titleEl.textContent = `[등록] ${p ? p.name : ''} 바코드를 비춰주세요`;
       } else {
-        titleEl.textContent = '바코드(가로·세로 모두 인식) 또는 택에 카메라를 비춰주세요';
+        titleEl.textContent = '녹색 네모 안에 바코드를 맞춰주세요 (인식 안 되면 고화질 사진 스캔)';
       }
 
       if (box.style.display === 'block' && !directBindProductId) return stopScanner(false, false);
       box.style.display = 'block';
       box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 
-      if (!nativeDetector && 'BarcodeDetector' in window) {
-        try {
-          const supported = await window.BarcodeDetector.getSupportedFormats();
-          const wanted = ['code_128', 'ean_13', 'ean_8', 'code_39', 'upc_a', 'itf', 'codabar', 'qr_code']
-            .filter(f => supported.includes(f));
-          nativeDetector = new window.BarcodeDetector(wanted.length ? { formats: wanted } : undefined);
-        } catch (err) {
-          showToast('스캐너 초기화 오류: ' + err.message);
-        }
+      try {
+        await ensureDetector();
+      } catch (err) {
+        statusEl.textContent = err.message;
+        return showToast(err.message);
       }
 
       const videoEl = document.getElementById('native-video');
@@ -819,8 +890,8 @@
         nativeStream = await navigator.mediaDevices.getUserMedia({
           video: {
             facingMode: 'environment',
-            width: { ideal: 1920 },
-            height: { ideal: 1080 }
+            width: { ideal: 2560 },
+            height: { ideal: 1440 }
           }
         });
         try {
@@ -892,6 +963,13 @@
 
         if (!tokens.length) {
           return showToast('택에서 글자를 읽지 못했습니다. 가까이 비추고 다시 눌러보세요.');
+        }
+
+        const directCode = tokens.find(t => /^(YS|YY)[A-Z0-9]{10,}$/.test(t) && allProducts.some(p => p.barcode === t));
+        if (directCode) {
+          stopScanner(false, false);
+          onBarcodeDetected(directCode);
+          return;
         }
 
         const scored = allProducts
