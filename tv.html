@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1920">
+    <title>매장 TV 현황판 (스마트 대기판 & OTT & 뉴스)</title>
+
+    <link rel="icon" href="indexlogo.png">
+    <link rel="apple-touch-icon" href="indexlogo.png">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    <link href="https://webfontworld.github.io/gmarket/GmarketSans.css" rel="stylesheet">
+    
+    <style>
+        body { font-family: "Pretendard", sans-serif; background-color: #000; }
+        ::-webkit-scrollbar { display: none; }
+        .font-special { font-family: 'GmarketSans', sans-serif; }
+
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.94);
+            border-left: 1px solid rgba(255, 255, 255, 0.12);
+        }
+
+        #complete-popup { transition: all 0.6s cubic-bezier(0.34, 1.56, 0.64, 1); transform: translate(-50%, 100px) scale(0.8); opacity: 0; pointer-events: none; }
+        #complete-popup.show { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+
+        .anim-fade-up { opacity: 0; transform: translate3d(0, 40px, 0); transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.9s ease; }
+        .anim-fade-left { opacity: 0; transform: translate3d(-60px, 0, 0); transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.9s ease; }
+        .anim-fade-right { opacity: 0; transform: translate3d(60px, 0, 0); transition: transform 0.9s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.9s ease; }
+
+        .slide-active .anim-fade-up { opacity: 1; transform: translate3d(0, 0, 0); }
+        .slide-active .anim-fade-left { opacity: 1; transform: translate3d(0, 0, 0); }
+        .slide-active .anim-fade-right { opacity: 1; transform: translate3d(0, 0, 0); }
+        
+        #yt-wrapper { transform: translateZ(0); will-change: transform; }
+        
+        .delay-100 { transition-delay: 200ms; } .delay-200 { transition-delay: 400ms; } .delay-300 { transition-delay: 600ms; }
+        .delay-400 { transition-delay: 800ms; } .delay-500 { transition-delay: 1000ms; } .delay-600 { transition-delay: 1200ms; }
+        
+        .banner-layer { transition: opacity 1s ease-in-out; }
+    
+        /* Christmas Theme (IS_CHRISTMAS toggleable) */
+        body.xmas-active {
+            background: radial-gradient(circle at top left, #132a1e 0%, #07130d 55%, #050811 100%);
+        }
+        body.xmas-active .glass-panel {
+            background: rgba(10, 26, 18, 0.94);
+            border-left: 1px solid rgba(250, 204, 21, 0.25);
+            box-shadow: -8px 0 30px rgba(0, 0, 0, 0.65);
+        }
+        .xmas-snow-layer {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 15;
+            overflow: hidden;
+            display: none;
+        }
+        body.xmas-active .xmas-snow-layer {
+            display: block;
+        }
+        .xmas-flake {
+            position: absolute;
+            top: -20px;
+            color: rgba(255, 255, 255, 0.78);
+            text-shadow: 0 0 8px rgba(255, 255, 255, 0.5);
+            animation: xmasSnowFall linear infinite;
+            user-select: none;
+        }
+        @keyframes xmasSnowFall {
+            0% {
+                transform: translate3d(0, -10px, 0) rotate(0deg);
+            }
+            50% {
+                transform: translate3d(18px, 50vh, 0) rotate(180deg);
+            }
+            100% {
+                transform: translate3d(-12px, 105vh, 0) rotate(360deg);
+            }
+        }
+        .xmas-badge {
+            display: none;
+        }
+        body.xmas-active .xmas-badge {
+            display: inline-flex;
+        }
+        body.xmas-active #preparingContainer > div:first-child {
+            background: linear-gradient(90deg, #7f1d1d 0%, #dc2626 55%, #991b1b 100%) !important;
+            border-bottom-color: rgba(250, 204, 21, 0.5) !important;
+            position: relative;
+        }
+        body.xmas-active #readyContainer > div:first-child {
+            background: linear-gradient(90deg, #14532d 0%, #16a34a 55%, #15803d 100%) !important;
+            border-bottom-color: rgba(250, 204, 21, 0.5) !important;
+            position: relative;
+        }
+        body.xmas-active #readyContainer {
+            background: rgba(20, 83, 45, 0.22) !important;
+            border-color: rgba(34, 197, 94, 0.35) !important;
+        }
+        body.xmas-active #readyList {
+            background: rgba(22, 163, 74, 0.08) !important;
+        }
+        body.xmas-active #naverContainer > div:first-child {
+            position: relative;
+        }
+
+        /* Organic Snow Pile / Drift Decorations (4 distinct shapes per slot/card) */
+        .xmas-snow-cap {
+            display: none;
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 18px;
+            pointer-events: none;
+            z-index: 25;
+            background-repeat: no-repeat;
+            background-size: 100% 100%;
+            filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.28));
+        }
+        body.xmas-active .xmas-snow-cap {
+            display: block;
+        }
+        .xmas-snow-svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .xmas-snow-cap-banner {
+            height: 22px;
+            filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.4));
+        }
+        .xmas-snow-cap-header {
+            height: 18px;
+        }
+        .xmas-snow-cap-card {
+            height: 13px;
+            filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.22));
+        }
+        body.xmas-active #complete-popup {
+            background: linear-gradient(145deg, rgba(20, 46, 32, 0.98), rgba(69, 14, 20, 0.96));
+            border: 2px solid rgba(250, 204, 21, 0.65);
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.92), 0 0 35px rgba(239, 68, 68, 0.25);
+        }
+
+    
+        /* Subtle YouTube corner Christmas decorations (pointer-events: none) */
+        .yt-xmas-decor {
+            display: none;
+            position: absolute;
+            pointer-events: none;
+            z-index: 25;
+            user-select: none;
+            filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.55));
+        }
+        body.xmas-active .yt-xmas-decor {
+            display: block;
+        }
+        .yt-xmas-tree {
+            bottom: 20%;
+            left: 16px;
+            width: 148px;
+            height: 185px;
+            opacity: 0.96;
+            z-index: 30;
+            transform: translateY(10px);
+            filter: drop-shadow(0 -2px 10px rgba(0, 0, 0, 0.35));
+        }
+        .yt-xmas-garland {
+            top: 0;
+            right: 0;
+            width: 250px;
+            height: 145px;
+            opacity: 0.95;
+            filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.55));
+        }
+        @keyframes xmasTwinkle {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.5; transform: scale(0.88); }
+        }
+        .xmas-twinkle {
+            animation: xmasTwinkle 2.4s ease-in-out infinite;
+            transform-box: fill-box;
+            transform-origin: center;
+        }
+        .xmas-twinkle-delay-1 { animation-delay: 0.6s; }
+        .xmas-twinkle-delay-2 { animation-delay: 1.2s; }
+        .xmas-twinkle-delay-3 { animation-delay: 1.8s; }
+
+    
+        html.tv-cursor-hidden, html.tv-cursor-hidden * { cursor: none !important; }
+
+        .glass-panel,
+        .glass-panel *,
+        .banner-layer,
+        .banner-layer *,
+        #complete-popup,
+        #complete-popup * {
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+            text-rendering: geometricPrecision;
+            backface-visibility: hidden;
+        }
+        body.xmas-active .xmas-snow-cap,
+        body.xmas-active .yt-xmas-decor {
+            will-change: auto;
+            backface-visibility: hidden;
+        }
+        body.xmas-active .xmas-flake {
+            backface-visibility: hidden;
+            transform: translate3d(0, 0, 0);
+        }
+
+    </style>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getFirestore, collection, doc, onSnapshot, query, orderBy } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        const BASE_URL = "https://sejin-string.pages.dev";
+        
+        window.CLOUD_IMAGES = {
+            banner1: `${BASE_URL}/banner1.jpg`, banner2: `${BASE_URL}/banner2.jpg`, banner3: `${BASE_URL}/banner3.jpg`,
+            banner4: `${BASE_URL}/banner4.jpg`, banner5: `${BASE_URL}/banner5.jpg`,
+            tennis: `${BASE_URL}/tennis.png`, shuttlecock: `${BASE_URL}/shuttlecock.png`
+        };
+
+        const stringDB = {
+            "BG-65": { desc: "높은 내구성을 자랑하는 믿음직한 스트링", img: `${BASE_URL}/strings/BG-65.png` },
+            "BG-65Ti": { desc: "뛰어난 내구성의 올라운드 모델", img: `${BASE_URL}/strings/BG-65Ti.png` },
+            "SKYARC": { desc: "가속된 하이클리어로 상대의 백코트 공략", img: `${BASE_URL}/strings/SKYARC.png` },
+            "AEROBITE BOOST": { desc: "강력한 스매시와 날카로운 스핀의 하이브리드", img: `${BASE_URL}/strings/AEROBITE-BOOST.png` },
+            "AEROBITE": { desc: "빠른 반발력과 꿰뚫는 스핀의 하이브리드", img: `${BASE_URL}/strings/AEROBITE.png` },
+            "BG-80": { desc: "상대를 압도하는 묵직한 스매시", img: `${BASE_URL}/strings/BG-80.png` },
+            "BG-80P": { desc: "강력하고 폭발적인 파워 스매시", img: `${BASE_URL}/strings/BG-80P.png` },
+            "BG-66UM": { desc: "번개 같은 스피드", img: `${BASE_URL}/strings/BG-66UM.png` },
+            "AEROSONIC": { desc: "짜릿한 타구음과 예리하고 날카로운 스윙", img: `${BASE_URL}/strings/AEROSONIC.png` },
+            "EXBOLT-63": { desc: "민첩한 드라이브로 상대의 수비를 꿰뚫다", img: `${BASE_URL}/strings/EXBOLT-63.png` },
+            "EXBOLT-65": { desc: "민첩한 샷으로 상대의 방어선을 허물다", img: `${BASE_URL}/strings/EXBOLT-65.png` },
+            "EXBOLT-68": { desc: "민첩한 스매시로 상대의 수비를 격파하다", img: `${BASE_URL}/strings/EXBOLT-68.png` },
+            "NBG-95": { desc: "탁월한 내구성을 지닌 강력한 파워 샷", img: `${BASE_URL}/strings/NBG-95.png` },
+            "NBG-98": { desc: "높은 반발력이 뿜어내는 압도적 스피드 샷", img: `${BASE_URL}/strings/NBG-98.png` }
+        };
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAnL8xTInyQvuFrfVmDZfchg6iZBuY2f_I",
+            authDomain: "sejin-seyoung-string-service.firebaseapp.com",
+            projectId: "sejin-seyoung-string-service",
+            storageBucket: "sejin-seyoung-string-service.firebasestorage.app",
+            messagingSenderId: "905255097580",
+            appId: "1:905255097580:web:afa26234cdadc95ca101c9"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        window.currentJobs = [];
+        window.showOnlyTodayPrep = false;
+        window.rankDataList = ["-", "-", "-", "-", "-"];
+        window.rankingUpdateDate = "";
+        window.newsDataList = [];
+        window.pureStringStats = { total: 0, startDate: "2026년 8월 11일" };
+
+        const q = query(collection(db, "tvBoard"), orderBy("createdAt", "asc"));
+        onSnapshot(q, (snapshot) => {
+            try {
+                const jobs = [];
+                snapshot.forEach((docSnap) => {
+                    jobs.push({ id: docSnap.id, ...docSnap.data() });
+                });
+                window.currentJobs = jobs;
+                if (typeof window.renderTV === 'function') window.renderTV(jobs);
+            } catch (error) {
+                console.error("Firebase 데이터 처리 에러:", error);
+            }
+        }, (error) => {
+            console.error("TV 실시간 연결 오류:", error);
+        });
+
+        onSnapshot(doc(db, "storeData", "stats"), (docSnap) => {
+            try {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    window.pureStringStats.total = (typeof data.counterTotal === 'number')
+                        ? Math.max(0, data.counterTotal)
+                        : (Number(data.pureStringTotal) || 0);
+                    if (data.startDateText) window.pureStringStats.startDate = data.startDateText;
+                    const countEl = document.getElementById('stats-total-count');
+                    const dateEl = document.getElementById('stats-start-date');
+                    if (countEl && window.pureStringStats.total > 0) {
+                        countEl.innerText = window.pureStringStats.total.toLocaleString();
+                    }
+                    if (dateEl) {
+                        const m = String(window.pureStringStats.startDate).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+                        dateEl.innerText = m ? `SINCE ${m[1]}.${m[2].padStart(2,'0')}.${m[3].padStart(2,'0')}` : `SINCE ${window.pureStringStats.startDate}`;
+                    }
+                }
+            } catch (e) {
+                console.error("누적 통계 로드 에러:", e);
+            }
+        }, (err) => console.error("누적 통계 구독 에러:", err));
+
+        window.getDesc = (name) => stringDB[name] ? stringDB[name].desc : "최근 우리 매장 동호인들의 뜨거운 선택!";
+        window.getImg = (name) => stringDB[name] ? stringDB[name].img : "";
+
+        async function fetchLatestNews() {
+            try {
+                const rssUrl = `https://news.google.com/rss/search?q=${encodeURIComponent('배드민턴')}&hl=ko&gl=KR&ceid=KR:ko`;
+                
+                try {
+                    const res = await fetch(`https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.status === 'ok' && data.items && data.items.length > 0) {
+                            window.newsDataList = data.items.slice(0, 2).map(item => {
+                                const titleParts = (item.title || '').split(' - ');
+                                const cleanTitle = titleParts[0];
+                                const publisher = titleParts.length > 1 ? titleParts[titleParts.length - 1] : '스포츠뉴스';
+                                const pubDate = new Date(item.pubDate);
+                                return { 
+                                    title: cleanTitle, 
+                                    publisher: publisher, 
+                                    date: isNaN(pubDate) ? '' : `${pubDate.getMonth()+1}/${pubDate.getDate()} ${String(pubDate.getHours()).padStart(2, '0')}:${String(pubDate.getMinutes()).padStart(2, '0')}`
+                                };
+                            });
+                            return;
+                        }
+                    }
+                } catch(e) { console.warn("1단계 우회 서버 실패"); }
+
+                try {
+                    const res = await fetch(`https://api.allorigins.win/get?url=${encodeURIComponent(rssUrl)}`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (data.contents) {
+                            const parser = new DOMParser();
+                            const xml = parser.parseFromString(data.contents, "text/xml");
+                            const items = Array.from(xml.querySelectorAll("item")).slice(0, 2);
+                            if (items.length > 0) {
+                                window.newsDataList = items.map(item => {
+                                    const titleRaw = item.querySelector("title") ? item.querySelector("title").textContent : '';
+                                    const pubDateRaw = item.querySelector("pubDate") ? item.querySelector("pubDate").textContent : '';
+                                    const titleParts = titleRaw.split(' - ');
+                                    const cleanTitle = titleParts[0];
+                                    const publisher = titleParts.length > 1 ? titleParts[titleParts.length - 1] : '스포츠뉴스';
+                                    const pubDate = new Date(pubDateRaw);
+                                    return { 
+                                        title: cleanTitle, 
+                                        publisher: publisher, 
+                                        date: isNaN(pubDate) ? '' : `${pubDate.getMonth()+1}/${pubDate.getDate()} ${String(pubDate.getHours()).padStart(2, '0')}:${String(pubDate.getMinutes()).padStart(2, '0')}`
+                                    };
+                                });
+                                return;
+                            }
+                        }
+                    }
+                } catch(e) { console.warn("2단계 우회 서버 실패"); }
+
+                if (!window.newsDataList || window.newsDataList.length === 0) {
+                    window.newsDataList = [{ title: "실시간 스포츠 뉴스를 갱신 중입니다. 잠시만 기다려주세요.", publisher: "시스템", date: "대기중" }];
+                }
+            } catch(e) {
+                console.error("뉴스 함수 에러:", e);
+            }
+        }
+        
+        fetchLatestNews();
+        setInterval(fetchLatestNews, 3600000);
+        
+        onSnapshot(doc(db, "storeData", "ranking"), (docSnap) => {
+            try {
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    window.rankDataList = [data.top1 || '-', data.top2 || '-', data.top3 || '-', data.top4 || '-', data.top5 || '-'];
+                    if (data.lastUpdated) {
+                        const parts = data.lastUpdated.split(/[-.]/).map(s => s.trim()).filter(Boolean);
+                        if (parts.length >= 3) window.rankingUpdateDate = `(${parseInt(parts[1], 10)}월 ${parseInt(parts[2], 10)}일 기준)`;
+                        else window.rankingUpdateDate = `(${data.lastUpdated} 기준)`;
+                    }
+                }
+            } catch(e) {
+                console.error("랭킹 데이터 에러:", e);
+            }
+        }, (err) => console.error("랭킹 구독 에러:", err));
+    </script>
+
+    <script>
+        function updateLiveClock() {
+            const dateEl = document.getElementById('tvClockDate');
+            const hourEl = document.getElementById('tvClockHour');
+            const minEl = document.getElementById('tvClockMin');
+            if (!dateEl || !hourEl || !minEl) return;
+
+            const now = new Date();
+            const days = ['일', '월', '화', '수', '목', '금', '토'];
+            const month = now.getMonth() + 1;
+            const date = now.getDate();
+            const dayName = days[now.getDay()];
+
+            dateEl.innerText = `${month}월 ${date}일 (${dayName})`;
+            hourEl.innerText = String(now.getHours()).padStart(2, '0');
+            minEl.innerText = String(now.getMinutes()).padStart(2, '0');
+        }
+        setInterval(updateLiveClock, 1000);
+
+        function escapeHtml(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        const getWatermarkHtml = (cat, theme, categoriesSet = null) => {
+            let opacityClass = "opacity-[0.35] drop-shadow-lg";
+            if (theme === 'gray') opacityClass = "opacity-[0.2] filter grayscale-[50%]";
+            const baseClass = "absolute right-[10px] top-1/2 -translate-y-1/2 transform -rotate-6 pointer-events-none";
+
+            if (cat === '복합 접수') {
+                const cats = categoriesSet ? Array.from(categoriesSet) : [];
+                const hasBadminton = cats.some(c => c.includes('배드민턴') || c === '네이버 예약');
+                const hasTennis = cats.some(c => c.includes('테니스'));
+                const hasPurchase = cats.some(c => c === '구매');
+
+                const icons = [];
+                if (hasBadminton) icons.push(`<img src="${window.CLOUD_IMAGES.shuttlecock}" class="w-[82px] h-[82px] object-contain ${opacityClass}" onerror="this.style.display='none'">`);
+                if (hasTennis) icons.push(`<img src="${window.CLOUD_IMAGES.tennis}" class="w-[88px] h-[88px] object-contain ${opacityClass}" onerror="this.style.display='none'">`);
+                if (hasPurchase) icons.push(`<span class="text-[88px] ${opacityClass} leading-none pb-2">🛍️</span>`);
+
+                if (icons.length > 0) {
+                    return `<div class="${baseClass} flex items-center gap-1">${icons.join('')}</div>`;
+                }
+            }
+            if (cat === '구매') return `<span class="text-[120px] ${opacityClass} ${baseClass} leading-none pb-4">🛍️</span>`;
+            if (cat && cat.includes('테니스')) return `<img src="${window.CLOUD_IMAGES.tennis}" class="w-[110px] h-[110px] object-contain ${opacityClass} ${baseClass}" onerror="this.style.display='none'">`;
+            return `<img src="${window.CLOUD_IMAGES.shuttlecock}" class="w-[100px] h-[100px] object-contain ${opacityClass} ${baseClass}" onerror="this.style.display='none'">`;
+        };
+
+        window.toggleYouTube = function() {
+            const ytWrapper = document.getElementById('yt-wrapper');
+            const ottPlaceholder = document.getElementById('ott-placeholder');
+            if (ytWrapper.classList.contains('opacity-0')) {
+                ytWrapper.classList.remove('opacity-0', 'pointer-events-none');
+                ottPlaceholder.classList.add('hidden');
+                ottPlaceholder.classList.remove('flex');
+            } else {
+                ytWrapper.classList.add('opacity-0', 'pointer-events-none');
+                ottPlaceholder.classList.remove('hidden');
+                ottPlaceholder.classList.add('flex');
+            }
+        };
+
+        window.toggleTodayPrep = function() {
+            window.showOnlyTodayPrep = !window.showOnlyTodayPrep;
+            const prepTitle = document.getElementById('prepTitleText');
+            if (window.showOnlyTodayPrep) {
+                prepTitle.innerHTML = '대기 · 진행 중 ⏳ <span class="text-[1rem] font-bold text-yellow-300 ml-3 tracking-normal bg-black/40 px-3 py-1 rounded-xl shadow-inner whitespace-nowrap">오늘 수령분</span>';
+            } else {
+                prepTitle.innerHTML = '대기 · 진행 중 ⏳';
+            }
+            if (window.currentJobs) window.renderTV(window.currentJobs);
+        };
+
+        let lastCursorMoveAt = Date.now();
+        let cursorTimeout = null;
+        const applyCursorHiddenClass = () => {
+            if (document.documentElement) document.documentElement.classList.add('tv-cursor-hidden');
+            if (document.body) {
+                document.body.classList.add('tv-cursor-hidden');
+                document.body.style.setProperty('cursor', 'none', 'important');
+            }
+        };
+        const hideCursor = () => {
+            applyCursorHiddenClass();
+        };
+        const showCursor = () => {
+            lastCursorMoveAt = Date.now();
+            if (document.documentElement) document.documentElement.classList.remove('tv-cursor-hidden');
+            if (document.body) {
+                document.body.classList.remove('tv-cursor-hidden');
+                document.body.style.cursor = 'default';
+            }
+            if (cursorTimeout) clearTimeout(cursorTimeout);
+            cursorTimeout = setTimeout(hideCursor, 3000);
+        };
+        ['mousemove', 'pointermove', 'wheel', 'keydown', 'touchstart'].forEach(evtName => {
+            window.addEventListener(evtName, showCursor, { passive: true, capture: true });
+            document.addEventListener(evtName, showCursor, { passive: true, capture: true });
+        });
+        window.addEventListener('DOMContentLoaded', () => {
+            hideCursor();
+            cursorTimeout = setTimeout(hideCursor, 3000);
+        });
+        hideCursor();
+        cursorTimeout = setTimeout(hideCursor, 3000);
+        setInterval(() => {
+            if (Date.now() - lastCursorMoveAt >= 3000) {
+                applyCursorHiddenClass();
+            }
+        }, 1000);
+
+        function forceExitFullscreenIfNeeded() {
+            try {
+                const fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
+                if (fsEl) {
+                    if (document.exitFullscreen) {
+                        document.exitFullscreen().catch(() => {});
+                    } else if (document.webkitExitFullscreen) {
+                        document.webkitExitFullscreen();
+                    } else if (document.mozCancelFullScreen) {
+                        document.mozCancelFullScreen();
+                    } else if (document.msExitFullscreen) {
+                        document.msExitFullscreen();
+                    }
+                }
+            } catch (e) {}
+            try {
+                const ytIframe = document.querySelector('#yt-player');
+                if (ytIframe) {
+                    ytIframe.setAttribute('tabindex', '-1');
+                    if (document.activeElement === ytIframe || (ytIframe.contains && ytIframe.contains(document.activeElement))) {
+                        document.body.focus();
+                    }
+                }
+            } catch (e) {}
+        }
+
+        ['fullscreenchange', 'webkitfullscreenchange', 'mozfullscreenchange', 'MSFullscreenChange'].forEach(evtName => {
+            document.addEventListener(evtName, () => {
+                setTimeout(forceExitFullscreenIfNeeded, 50);
+            });
+        });
+        setInterval(forceExitFullscreenIfNeeded, 2000);
+
+
+        // 💡 내일 건까지만 수령시간 표시 / 이번주 안 수령건은 요일만 / 그 이후는 날짜만 표시 (시간 미지정·클럽 스트링 지원)
+        window.formatPickupTime = function(timeStr) {
+            if (!timeStr) return "";
+            if (timeStr.includes('즉시')) return "즉시 수령";
+            if (timeStr.includes('택배')) return "택배 수령";
+            
+            const dateMatch = timeStr.match(/(\d{2})-(\d{2})/);
+            const timeMatch = timeStr.match(/(\d{2}:\d{2})/);
+            const isUnspecified = timeStr.includes('시간 미지정');
+            const isClub = timeStr.includes('클럽 스트링');
+            
+            if (dateMatch && (timeMatch || isUnspecified || isClub)) {
+                const m = parseInt(dateMatch[1], 10);
+                const d = parseInt(dateMatch[2], 10);
+                
+                const now = new Date();
+                const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+                const jobDate = new Date(now.getFullYear(), m - 1, d);
+                
+                if (now.getMonth() === 0 && m === 12) jobDate.setFullYear(now.getFullYear() - 1);
+                else if (now.getMonth() === 11 && m === 1) jobDate.setFullYear(now.getFullYear() + 1);
+                
+                const diffDays = Math.round((jobDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+                const days = ['일요일', '월요일', '화요일', '수요일', '목요일', '금요일', '토요일'];
+                const jobDayStr = days[jobDate.getDay()];
+
+                let todayDay = today.getDay();
+                let daysToSunday = todayDay === 0 ? 0 : 7 - todayDay;
+
+                if (isClub) {
+                    if (diffDays === 0) return "클럽 스트링";
+                    if (diffDays < 0) return `${m}/${d}`;
+                    if (diffDays <= daysToSunday) return `${jobDayStr}`;
+                    return `${m}/${d}`;
+                }
+
+                if (isUnspecified) {
+                    if (diffDays < 0) return `${m}/${d}`;
+                    if (diffDays === 0) return "오늘";
+                    if (diffDays === 1) return "내일";
+                    if (diffDays > 1 && diffDays <= daysToSunday) return `${jobDayStr}`;
+                    return `${m}/${d}`;
+                }
+
+                const t = timeMatch[1];
+                const [hours, minutes] = t.split(':').map(Number);
+                const jobDateTime = new Date(jobDate.getFullYear(), jobDate.getMonth(), jobDate.getDate(), hours, minutes);
+                
+                if (jobDateTime.getTime() < now.getTime()) return `${m}/${d}`;
+                if (diffDays === 0) return `${t}`;
+                if (diffDays === 1) return `내일 ${t}`;
+                if (diffDays > 1 && diffDays <= daysToSunday) return `${jobDayStr}`;
+                return `${m}/${d}`;
+            }
+            return timeStr.replace('수령', '').trim();
+        };
+
+        window.scrollPaused = { naverList: false, preparingList: false, readyList: false };
+        function stepScroll(elementId) {
+            if (window.scrollPaused[elementId]) return;
+            const list = document.getElementById(elementId);
+            if (!list) return;
+            if (list.scrollHeight > Math.ceil(list.clientHeight) + 30) {
+                if (list.scrollTop + list.clientHeight >= list.scrollHeight - 10) {
+                    list.scrollTop = 0;
+                    window.scrollPaused[elementId] = true;
+                    setTimeout(() => { window.scrollPaused[elementId] = false; }, 5000);
+                } else {
+                    list.scrollBy({ top: 90, behavior: 'smooth' });
+                }
+            } else if (list.scrollTop !== 0) {
+                list.scrollTop = 0;
+            }
+        }
+        setInterval(() => { stepScroll('naverList'); stepScroll('preparingList'); stepScroll('readyList'); }, 3000);
+
+        const popupQueue = [];
+        let isPopupShowing = false;
+        window.enqueueCompletePopup = function(name) {
+            if (!name) return;
+            popupQueue.push(name);
+            processPopupQueue();
+        };
+        function processPopupQueue() {
+            if (isPopupShowing || popupQueue.length === 0) return;
+            isPopupShowing = true;
+            const nextName = popupQueue.shift();
+            const popup = document.getElementById('complete-popup');
+            const nameEl = document.getElementById('popup-name');
+            nameEl.innerText = nextName || '고객';
+            popup.classList.add('show');
+            setTimeout(() => {
+                popup.classList.remove('show');
+                setTimeout(() => {
+                    isPopupShowing = false;
+                    processPopupQueue();
+                }, 700);
+            }, 5000);
+        }
+
+        const getCountHtml = (count, colorTheme) => {
+            let bgClass = "bg-black/25 border-white/20 text-white", unitColor = "text-white/80";
+            if (colorTheme === 'naver') { bgClass = "bg-[#03C75A]/40 border-[#03C75A]/40 text-white"; unitColor = "text-white/80"; }
+            if (colorTheme === 'blue') { bgClass = "bg-blue-900/50 border-blue-400/30 text-blue-100"; unitColor = "text-blue-200/80"; }
+            if (colorTheme === 'red') { bgClass = "bg-red-900/50 border-red-400/30 text-red-100"; unitColor = "text-red-200/80"; }
+            if (colorTheme === 'gray') { bgClass = "bg-gray-800/50 border-gray-500/30 text-gray-100"; unitColor = "text-gray-300/80"; }
+            return `<div class="flex items-baseline gap-0.5 ${bgClass} px-2.5 py-1 rounded-xl border shadow-inner shrink-0 leading-none ml-1"><span class="text-[1.4rem] 2xl:text-[1.8rem] font-black">${count}</span><span class="text-[0.75rem] 2xl:text-sm font-bold ${unitColor}">자루</span></div>`;
+        };
+
+        const updateHeaderBadge = (badgeId, count) => {
+            const el = document.getElementById(badgeId);
+            if (!el) return;
+            if (count > 0) {
+                el.innerHTML = `<span class="text-[1.65rem] 2xl:text-[2rem] font-black">${count}</span><span class="text-sm 2xl:text-base font-bold text-yellow-200/80 ml-1">자루</span>`;
+                el.classList.remove('hidden'); el.classList.add('flex');
+            } else {
+                el.classList.add('hidden'); el.classList.remove('flex');
+            }
+        };
+
+        window.isTodayOrder = function(timeStr) {
+            const today = new Date();
+            const todayMMDD = String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
+            if (timeStr === '즉시 수령') return true;
+            if (timeStr && timeStr.startsWith(todayMMDD)) return true;
+            if (timeStr && timeStr.includes('택배')) return true;
+            return false;
+        };
+
+        let previousCompletedGroups = new Set();
+        let isFirstGroupRender = true;
+        let lastRenderHash = { naver: '', prep: '', ready: '' };
+
+
+        function buildSnowCapSvg(variant, opacity = 0.94) {
+            const paths = [
+                // 0: 왼쪽 두툼한 언덕형
+                'M0,0 L400,0 L400,4 C370,12 340,3 305,9 C265,16 235,5 190,11 C140,18 110,6 70,15 C35,23 15,9 0,14 Z',
+                // 1: 오른쪽 소복 + 고드름 느낌
+                'M0,0 L400,0 L400,15 C382,22 365,9 342,14 C315,20 290,4 252,11 C215,17 180,3 142,10 C105,16 75,4 40,8 C20,10 10,5 0,6 Z',
+                // 2: 가운데 볼록한 눈더미형
+                'M0,0 L400,0 L400,6 C375,11 350,4 322,9 C288,15 262,19 225,13 C198,8 175,21 140,14 C105,7 78,15 45,9 C22,5 10,8 0,5 Z',
+                // 3: 물결치는 얇은 눈가루형
+                'M0,0 L400,0 L400,8 C368,14 345,5 312,11 C280,17 248,5 212,10 C175,15 148,4 115,12 C82,19 52,6 22,11 C10,13 5,9 0,7 Z'
+            ];
+            const d = paths[Math.abs(variant) % paths.length];
+            return `<svg class="xmas-snow-svg" viewBox="0 0 400 24" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" fill="rgba(255,255,255,${opacity})"/></svg>`;
+        }
+
+        window.renderTV = function(rawJobs) {
+            try {
+                if (!rawJobs) return;
+                const grouped = {};
+
+                rawJobs.forEach(job => {
+                    const safeName = (job.name || '미상').toString().trim();
+                    const safeCategory = (job.category || '일반').toString();
+                    const safeStringName = (job.stringName || '-').toString();
+                    const safePickupTime = (job.pickupTime || '즉시 수령').toString();
+                    const safePay = (job.payment || '').toString();
+                    const groupKey = job.groupKey || `${safeName}_${safePickupTime}_${safePay}`;
+
+                    const addCount = (safeCategory === '네이버 예약' && job.racket === '미정(현장확인)')
+                        ? (parseInt(job.racquetCount) || 1)
+                        : 1;
+
+                    if (!grouped[groupKey]) {
+                        grouped[groupKey] = {
+                            key: groupKey,
+                            name: safeName,
+                            categories: new Set([safeCategory]),
+                            stringName: safeStringName,
+                            totalCount: addCount,
+                            completedCount: job.status === '완료' ? addCount : 0,
+                            workingCount: job.status === '작업중' ? addCount : 0,
+                            createdAt: job.createdAt || 0,
+                            pickupTime: safePickupTime
+                        };
+                    } else {
+                        grouped[groupKey].categories.add(safeCategory);
+                        grouped[groupKey].totalCount += addCount;
+                        if (job.status === '완료') grouped[groupKey].completedCount += addCount;
+                        if (job.status === '작업중') grouped[groupKey].workingCount += addCount;
+                        if ((job.createdAt || 0) < grouped[groupKey].createdAt) {
+                            grouped[groupKey].createdAt = job.createdAt || 0;
+                        }
+                    }
+                });
+
+                const groupedArr = Object.values(grouped).map(g => {
+                    g.category = g.categories.size > 1 ? '복합 접수' : Array.from(g.categories)[0];
+                    return g;
+                });
+
+                const currentCompletedGroups = new Set();
+                groupedArr.forEach(g => {
+                    if (g.completedCount >= g.totalCount && g.totalCount > 0) {
+                        currentCompletedGroups.add(g.key);
+                        if (!isFirstGroupRender && !previousCompletedGroups.has(g.key)) {
+                            window.enqueueCompletePopup(g.name);
+                        }
+                    }
+                });
+                previousCompletedGroups = currentCompletedGroups;
+                isFirstGroupRender = false;
+
+                // 💡 admin.html과 동일한 정렬 기준 ('시간 미지정': 23:58, '클럽 스트링': 23:59)
+                const parseTime = (timeStr, fb) => {
+                    if (!timeStr || timeStr.includes('즉시')) return 0;
+                    if (timeStr.includes('택배')) { const today = new Date(); today.setHours(18, 0, 0, 0); return today.getTime(); }
+                    const clean = timeStr.replace(/\([^)]+\)/g, '').trim();
+                    const spaceIdx = clean.indexOf(' ');
+                    if (spaceIdx !== -1) {
+                        const datePart = clean.substring(0, spaceIdx);
+                        const timePart = clean.substring(spaceIdx + 1).trim();
+                        const d = datePart.split('-');
+                        if (d.length === 2) {
+                            const now = new Date();
+                            let y = now.getFullYear();
+                            const m = parseInt(d[0], 10);
+                            if (now.getMonth() === 0 && m === 12) y--;
+                            else if (now.getMonth() === 11 && m === 1) y++;
+                            const dayNum = parseInt(d[1], 10);
+
+                            if (timePart.includes('클럽 스트링')) return new Date(y, m - 1, dayNum, 23, 59, 0).getTime();
+                            if (timePart.includes('시간 미지정')) return new Date(y, m - 1, dayNum, 23, 58, 0).getTime();
+
+                            const t = timePart.split(':');
+                            if (t.length === 2) return new Date(y, m - 1, dayNum, parseInt(t[0], 10), parseInt(t[1], 10)).getTime();
+                        }
+                    }
+                    return fb || 0;
+                };
+
+                groupedArr.sort((a, b) => {
+                    const timeA = parseTime(a.pickupTime, a.createdAt);
+                    const timeB = parseTime(b.pickupTime, b.createdAt);
+                    const now = Date.now();
+                    const isPastA = timeA > 0 && timeA < now && !a.pickupTime.includes('택배') && !a.pickupTime.includes('즉시');
+                    const isPastB = timeB > 0 && timeB < now && !b.pickupTime.includes('택배') && !b.pickupTime.includes('즉시');
+                    const aIsToday = window.isTodayOrder(a.pickupTime);
+                    const bIsToday = window.isTodayOrder(b.pickupTime);
+
+                    const getRank = (cat, isT, isP) => isP ? 1 : (cat === '네이버 예약' && isT) ? 2 : (cat === '구매' && isT) ? 3 : 4;
+                    const rankA = getRank(a.category, aIsToday, isPastA);
+                    const rankB = getRank(b.category, bIsToday, isPastB);
+                    if (rankA !== rankB) return rankA - rankB;
+                    return timeA - timeB;
+                });
+
+                const naverList = document.getElementById('naverList');
+                const preparingList = document.getElementById('preparingList');
+                const readyList = document.getElementById('readyList');
+                if (!naverList || !preparingList || !readyList) return;
+
+                const naverHtmlArr = [], prepHtmlArr = [], readyHtmlArr = [];
+                let naverCount = 0, totalNaverRacquets = 0, prepCount = 0, totalPrepRacquets = 0, readyCount = 0, totalReadyRacquets = 0;
+                const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+                const nowTime = Date.now();
+
+                groupedArr.forEach(g => {
+                    const currentIsToday = window.isTodayOrder(g.pickupTime);
+                    if (g.category === '네이버 예약' && !currentIsToday) return;
+
+                    const displayTime = escapeHtml(window.formatPickupTime(g.pickupTime));
+                    const rawName = g.name.trim();
+                    let displayRawName = rawName;
+                    let nameFontSizeClass = "text-2xl 2xl:text-3xl";
+                    if (rawName.length >= 5) {
+                        displayRawName = rawName.substring(0, 4) + '...';
+                        nameFontSizeClass = "text-xl 2xl:text-2xl";
+                    } else if (rawName.length === 4) {
+                        nameFontSizeClass = "text-xl 2xl:text-2xl";
+                    }
+                    const safeDisplayName = escapeHtml(displayRawName);
+
+                    const badgeClassBase = "relative z-10 text-[1.4rem] 2xl:text-[1.8rem] font-black tracking-tight whitespace-nowrap shrink-0 ml-auto drop-shadow-[0_2px_4px_rgba(0,0,0,0.8)]";
+
+                    const cardHash = (() => {
+                        let h = 0;
+                        const s = String(g.key || g.name || '');
+                        for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 1000;
+                        return h;
+                    })();
+                    const hasCardSnow = (cardHash % 100) < 60;
+                    const cardSnowHtml = hasCardSnow
+                        ? `<div class="xmas-snow-cap xmas-snow-cap-card" aria-hidden="true">${buildSnowCapSvg(cardHash % 4, 0.92)}</div>`
+                        : '';
+
+                    if (g.completedCount >= g.totalCount) {
+                        if (nowTime - g.createdAt > SEVEN_DAYS_MS) return;
+                        readyHtmlArr.push(`<div class="relative w-full flex justify-between items-center bg-emerald-600/25 border border-emerald-400/55 rounded-xl px-4 py-3 shadow-md shrink-0 gap-2 overflow-hidden">${cardSnowHtml}<div class="absolute inset-0 z-0 pointer-events-none">${getWatermarkHtml(g.category, 'blue', g.categories)}</div><div class="relative z-10 flex items-center gap-2 flex-1 min-w-0 pr-1"><div class="font-bold text-white drop-shadow-md tracking-tight shrink-0"><span class="${nameFontSizeClass}">${safeDisplayName}</span></div>${getCountHtml(g.totalCount, 'blue')}</div><div class="${badgeClassBase} text-emerald-300">${displayTime}</div></div>`);
+                        readyCount++; totalReadyRacquets += g.totalCount;
+                    } else {
+                        if (window.showOnlyTodayPrep && !currentIsToday) return;
+
+                        if (g.category === '네이버 예약') {
+                            let stringInfo = (g.stringName && g.stringName !== '-') ? g.stringName : '현장확인';
+                            stringInfo = escapeHtml(stringInfo.replace('EXBOLT', 'XB').replace('AEROBITE BOOST', 'ABB').replace('AEROBITE', 'AB').replace('AEROSONIC', 'AS').replace('기타 (직접입력)', '기타'));
+                            naverHtmlArr.push(`<div class="relative w-full flex justify-between items-center bg-[#03C75A]/20 border border-[#03C75A]/50 rounded-xl px-4 py-3 shadow-md shrink-0 gap-2 overflow-hidden">${cardSnowHtml}<div class="absolute inset-0 z-0 pointer-events-none">${getWatermarkHtml(g.category, 'naver', g.categories)}</div><div class="relative z-10 flex items-center gap-2 flex-1 min-w-0 pr-1 overflow-hidden"><div class="font-bold text-white tracking-tight shrink-0"><span class="${nameFontSizeClass}">${safeDisplayName}</span></div><div class="text-[13px] 2xl:text-lg text-[#00A34A] font-black bg-white/95 px-3 py-1 rounded-full shrink truncate ml-1 shadow-sm border border-[#03C75A]/40">${stringInfo}</div></div><div class="${badgeClassBase} text-[#55FF99]">${displayTime}</div></div>`);
+                            naverCount++; totalNaverRacquets += g.totalCount;
+                        } else {
+                            const isWorking = g.workingCount > 0 || g.completedCount > 0;
+                            if (isWorking) {
+                                prepHtmlArr.push(`<div class="relative w-full flex justify-between items-center bg-red-900/40 border-2 border-red-500 shadow-[0_0_15px_rgba(239,68,68,0.35)] rounded-xl px-4 py-3 shrink-0 gap-2 overflow-hidden">${cardSnowHtml}<div class="absolute inset-0 z-0 pointer-events-none">${getWatermarkHtml(g.category, 'red', g.categories)}</div><div class="relative z-10 flex items-center gap-2 flex-1 min-w-0 pr-1"><div class="font-bold text-white tracking-tight shrink-0"><span class="${nameFontSizeClass}">${safeDisplayName}</span></div>${getCountHtml(g.totalCount, 'red')}</div><div class="${badgeClassBase} text-yellow-300">${displayTime}</div></div>`);
+                            } else {
+                                prepHtmlArr.push(`<div class="relative w-full flex justify-between items-center bg-white/10 border border-white/20 rounded-xl px-4 py-3 shadow-md shrink-0 gap-2 overflow-hidden">${cardSnowHtml}<div class="absolute inset-0 z-0 pointer-events-none">${getWatermarkHtml(g.category, 'gray', g.categories)}</div><div class="relative z-10 flex items-center gap-2 flex-1 min-w-0 pr-1"><div class="font-bold text-gray-100 tracking-tight shrink-0"><span class="${nameFontSizeClass}">${safeDisplayName}</span></div>${getCountHtml(g.totalCount, 'gray')}</div><div class="${badgeClassBase} text-gray-300">${displayTime}</div></div>`);
+                            }
+                            prepCount++; totalPrepRacquets += g.totalCount;
+                        }
+                    }
+                });
+
+                updateHeaderBadge('naverCountBadge', totalNaverRacquets);
+                updateHeaderBadge('prepCountBadge', totalPrepRacquets);
+                updateHeaderBadge('readyCountBadge', totalReadyRacquets);
+
+                const nextNaverHtml = naverHtmlArr.join('');
+                const nextPrepHtml = prepCount === 0 ? `<div class="w-full h-full flex items-center justify-center text-red-200/40 text-xl 2xl:text-2xl font-bold">대기 중인 라켓이 없습니다</div>` : prepHtmlArr.join('');
+                const nextReadyHtml = readyCount === 0 ? `<div class="w-full h-full flex items-center justify-center text-blue-800/50 text-xl 2xl:text-2xl font-bold">스트링 완료된 라켓이 없습니다</div>` : readyHtmlArr.join('');
+
+                if (lastRenderHash.naver !== nextNaverHtml) {
+                    naverList.innerHTML = nextNaverHtml;
+                    naverList.scrollTop = 0;
+                    lastRenderHash.naver = nextNaverHtml;
+                    window.scrollPaused['naverList'] = true;
+                    setTimeout(() => { window.scrollPaused['naverList'] = false; }, 5000);
+                }
+                if (lastRenderHash.prep !== nextPrepHtml) {
+                    preparingList.innerHTML = nextPrepHtml;
+                    preparingList.scrollTop = 0;
+                    lastRenderHash.prep = nextPrepHtml;
+                    window.scrollPaused['preparingList'] = true;
+                    setTimeout(() => { window.scrollPaused['preparingList'] = false; }, 5000);
+                }
+                if (lastRenderHash.ready !== nextReadyHtml) {
+                    readyList.innerHTML = nextReadyHtml;
+                    readyList.scrollTop = 0;
+                    lastRenderHash.ready = nextReadyHtml;
+                    window.scrollPaused['readyList'] = true;
+                    setTimeout(() => { window.scrollPaused['readyList'] = false; }, 5000);
+                }
+
+                const naverContainer = document.getElementById('naverContainer');
+                const preparingContainer = document.getElementById('preparingContainer');
+                const readyContainer = document.getElementById('readyContainer');
+
+                if (naverCount === 0) {
+                    naverContainer.style.display = 'none';
+                } else if (naverCount === 1) {
+                    naverContainer.style.display = 'flex';
+                    naverContainer.style.flex = 'none';
+                    naverContainer.style.minHeight = '0px';
+                } else {
+                    naverContainer.style.display = 'flex';
+                    naverContainer.style.flex = '0 0 230px';
+                    naverContainer.style.minHeight = '230px';
+                }
+
+                preparingContainer.style.flex = `${Math.max(1, prepCount)} 1 0%`;
+                readyContainer.style.flex = `${Math.max(1, readyCount)} 1 0%`;
+                readyContainer.style.maxHeight = 'none';
+            } catch (err) {
+                console.error("TV 렌더링 에러:", err);
+            }
+        };
+
+        window.currentSlide = 1;
+        window.nextBannerTimer = null;
+        window.updateBannerDisplay = function() {
+            try {
+                const allBanners = [
+                    'banner-rank-5', 'banner-rank-4', 'banner-rank-3', 'banner-rank-2', 'banner-rank-1',
+                    'banner-rank-summary', 'img-banner-1', 'img-banner-2', 'img-banner-3', 'img-banner-4',
+                    'img-banner-5', 'banner-news', 'banner-total-stats'
+                ];
+                allBanners.forEach(id => {
+                    const el = document.getElementById(id);
+                    if (el) { el.classList.remove('slide-active'); el.classList.replace('opacity-100', 'opacity-0'); el.classList.replace('z-10', 'z-0'); }
+                });
+
+                setTimeout(() => {
+                    const currentShow = window.currentSlide;
+                    document.querySelectorAll('.rank-date-text').forEach(el => el.innerText = window.rankingUpdateDate || '');
+
+                    if (currentShow <= 5) {
+                        const rankNum = 6 - currentShow;
+                        const currentStr = (window.rankDataList && window.rankDataList[rankNum - 1]) || '-';
+                        const nameEl = document.getElementById(`r${rankNum}-name`);
+                        const descEl = document.getElementById(`r${rankNum}-desc`);
+                        const imgEl = document.getElementById(`r${rankNum}-img`);
+                        if (nameEl) nameEl.innerText = currentStr;
+                        if (descEl) descEl.innerText = '"' + (window.getDesc ? window.getDesc(currentStr) : '') + '"';
+                        if (imgEl) {
+                            const imgSrc = window.getImg ? window.getImg(currentStr) : '';
+                            if (imgSrc) { imgEl.src = imgSrc; imgEl.style.display = 'block'; }
+                            else imgEl.style.display = 'none';
+                        }
+                        const activeEl = document.getElementById(`banner-rank-${rankNum}`);
+                        if (activeEl) { activeEl.classList.remove('opacity-0', 'z-0'); activeEl.classList.add('opacity-100', 'z-10', 'slide-active'); }
+                    } else if (currentShow === 6) {
+                        const sumEl = document.getElementById('banner-rank-summary');
+                        for (let i = 1; i <= 5; i++) {
+                            const strName = (window.rankDataList && window.rankDataList[i - 1]) || '-';
+                            const sumImgEl = document.getElementById(`sum-img-${i}`);
+                            if (sumImgEl) {
+                                const imgSrc = window.getImg ? window.getImg(strName) : '';
+                                if (imgSrc) { sumImgEl.src = imgSrc; sumImgEl.style.display = 'block'; }
+                                else sumImgEl.style.display = 'none';
+                            }
+                        }
+                        if (sumEl) { sumEl.classList.remove('opacity-0', 'z-0'); sumEl.classList.add('opacity-100', 'z-10', 'slide-active'); }
+                    } else if (currentShow >= 7 && currentShow <= 11) {
+                        const bannerNum = currentShow - 6;
+                        const activeEl = document.getElementById(`img-banner-${bannerNum}`);
+                        if (activeEl) { activeEl.classList.replace('opacity-0', 'opacity-100'); activeEl.classList.replace('z-0', 'z-10'); }
+                    } else if (currentShow === 12) {
+                        const newsEl = document.getElementById('banner-news');
+                        const listContainer = document.getElementById('news-list-container');
+                        if (window.newsDataList && window.newsDataList.length > 0) {
+                            listContainer.innerHTML = window.newsDataList.map((news, idx) => {
+                                const delayClass = `delay-${(idx + 2) * 100}`;
+                                return `<div class="flex items-center justify-between gap-6 anim-fade-up ${delayClass} w-full flex-1 bg-teal-900/30 border border-teal-500/40 px-6 py-2 rounded-2xl shadow-lg overflow-hidden">
+                                    <h3 class="text-[1.65rem] font-special font-bold text-white tracking-tight line-clamp-2 leading-[1.3] drop-shadow-md flex-1">${escapeHtml(news.title)}</h3>
+                                    <div class="flex flex-col items-end justify-center gap-1.5 shrink-0 border-l border-teal-500/40 pl-5 min-w-[120px]">
+                                        <span class="text-[1.1rem] text-teal-100 font-extrabold bg-teal-800/80 px-3 py-1 rounded-lg border border-teal-500/50 text-center w-full shadow-sm">${escapeHtml(news.publisher)}</span>
+                                        <span class="text-[1.05rem] text-teal-200/80 font-bold">${escapeHtml(news.date)}</span>
+                                    </div>
+                                </div>`;
+                            }).join('');
+                        } else {
+                            listContainer.innerHTML = `<div class="text-[1.5rem] text-gray-400 px-4 flex-1">뉴스를 불러오는 중입니다... 잠시만 기다려주세요.</div>`;
+                        }
+                        if (newsEl) { newsEl.classList.remove('opacity-0', 'z-0'); newsEl.classList.add('opacity-100', 'z-10', 'slide-active'); }
+                    } else if (currentShow === 13) {
+                        const statsEl = document.getElementById('banner-total-stats');
+                        const countEl = document.getElementById('stats-total-count');
+                        const dateEl = document.getElementById('stats-start-date');
+                        if (countEl && window.pureStringStats.total > 0) {
+                            countEl.innerText = window.pureStringStats.total.toLocaleString();
+                        }
+                        if (dateEl) {
+                            const m = String(window.pureStringStats.startDate).match(/(\d{4})\D+(\d{1,2})\D+(\d{1,2})/);
+                        dateEl.innerText = m ? `SINCE ${m[1]}.${m[2].padStart(2,'0')}.${m[3].padStart(2,'0')}` : `SINCE ${window.pureStringStats.startDate}`;
+                        }
+                        if (statsEl) { statsEl.classList.remove('opacity-0', 'z-0'); statsEl.classList.add('opacity-100', 'z-10', 'slide-active'); }
+                    }
+
+                    window.currentSlide++;
+                    if (window.currentSlide > 13) window.currentSlide = 1;
+                    const displayTime = currentShow === 12 ? 20000 : 14000;
+                    clearTimeout(window.nextBannerTimer);
+                    window.nextBannerTimer = setTimeout(window.updateBannerDisplay, displayTime);
+                }, 1200);
+            } catch (err) {
+                console.error("배너 애니메이션 에러:", err);
+            }
+        };
+
+        
+        const IS_CHRISTMAS = true;
+
+        function initChristmasTheme() {
+            if (!IS_CHRISTMAS) return;
+            document.body.classList.add('xmas-active');
+            const bannerCap = document.querySelector('#ranking-banner-container > .xmas-snow-cap');
+            if (bannerCap) bannerCap.innerHTML = buildSnowCapSvg(0, 0.97);
+            const headerCap = document.querySelector('header .xmas-snow-cap');
+            if (headerCap) headerCap.innerHTML = buildSnowCapSvg(0, 0.95);
+            const naverCap = document.querySelector('#naverContainer .xmas-snow-cap');
+            if (naverCap) naverCap.innerHTML = buildSnowCapSvg(3, 0.94);
+            const prepCap = document.querySelector('#preparingContainer .xmas-snow-cap');
+            if (prepCap) prepCap.innerHTML = buildSnowCapSvg(1, 0.96);
+            const readyCap = document.querySelector('#readyContainer .xmas-snow-cap');
+            if (readyCap) readyCap.innerHTML = buildSnowCapSvg(0, 0.95);
+            const snowLayer = document.getElementById('xmasSnowLayer');
+            if (!snowLayer) return;
+            const flakes = ['❄', '❅', '✦', '❄', '✻', '❄'];
+            const count = 22;
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < count; i++) {
+                const span = document.createElement('span');
+                span.className = 'xmas-flake';
+                span.innerText = flakes[i % flakes.length];
+                const leftPct = ((i * 4.7) % 98) + 1;
+                const sizePx = 12 + (i % 4) * 5;
+                const durationSec = 9 + (i % 6) * 2.5;
+                const delaySec = -((i * 1.7) % 12);
+                span.style.left = `${leftPct}%`;
+                span.style.fontSize = `${sizePx}px`;
+                span.style.animationDuration = `${durationSec}s`;
+                span.style.animationDelay = `${delaySec}s`;
+                frag.appendChild(span);
+            }
+            snowLayer.appendChild(frag);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            initChristmasTheme();
+            updateLiveClock();
+            const base = "https://sejin-string.pages.dev";
+            for (let i = 1; i <= 5; i++) {
+                const el = document.getElementById(`img-banner-${i}`);
+                if (el) el.style.backgroundImage = `url('${base}/banner${i}.jpg')`;
+            }
+            window.updateBannerDisplay();
+        });
+
+        function scheduleNightlyRefresh() {
+            const now = new Date();
+            const refreshTime = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 4, 0, 0);
+            if (now.getTime() >= refreshTime.getTime()) refreshTime.setDate(refreshTime.getDate() + 1);
+            setTimeout(() => window.location.reload(), refreshTime.getTime() - now.getTime());
+        }
+        scheduleNightlyRefresh();
+    </script>
+</head>
+<body class="text-white h-screen overflow-hidden flex flex-col bg-black relative">
+    <div id="xmasSnowLayer" class="xmas-snow-layer" aria-hidden="true"></div>
+
+    
+    <div id="complete-popup" class="absolute top-1/2 left-[40%] z-50 bg-slate-900/95 border border-white/25 shadow-[0_20px_50px_rgba(0,0,0,0.9)] rounded-[3rem] px-20 py-16 flex flex-col items-center justify-center">
+        <div class="text-[120px] mb-4 animate-bounce">🎉</div>
+        <div class="text-5xl font-medium text-white/80 tracking-tight mb-4 text-center">스트링 작업 완료 안내</div>
+        <div class="text-7xl font-black text-transparent bg-clip-text bg-gradient-to-r from-blue-300 via-white to-green-300 drop-shadow-lg text-center leading-tight">
+            <span id="popup-name" class="text-9xl text-white drop-shadow-[0_0_20px_rgba(255,255,255,0.8)]"></span><br>고객님
+        </div>
+        <div class="mt-8 text-4xl text-green-300 font-bold tracking-tight bg-green-900/40 px-10 py-4 rounded-full border border-green-500/30">
+            카운터에서 라켓을 수령해 주세요
+        </div>
+    </div>
+
+    <div class="flex-1 flex w-full h-full relative">
+        <div class="w-[80%] h-full flex flex-col z-0 relative bg-black shadow-[10px_0_30px_rgba(0,0,0,0.9)] border-r border-white/10">
+                <!-- 유튜브 영역 좌측 하단 크리스마스 트리 -->
+                <div class="yt-xmas-decor yt-xmas-tree" aria-hidden="true">
+                    <svg viewBox="0 0 140 175" class="w-full h-full">
+                        <defs>
+                            <radialGradient id="xmasStarGlow" cx="50%" cy="50%" r="50%">
+                                <stop offset="0%" stop-color="#fef08a" stop-opacity="0.95"/>
+                                <stop offset="45%" stop-color="#facc15" stop-opacity="0.45"/>
+                                <stop offset="100%" stop-color="#facc15" stop-opacity="0"/>
+                            </radialGradient>
+                            <linearGradient id="xmasTrunkGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+                                <stop offset="0%" stop-color="#451a03"/>
+                                <stop offset="45%" stop-color="#78350f"/>
+                                <stop offset="100%" stop-color="#3b1502"/>
+                            </linearGradient>
+                            <linearGradient id="xmasTreeDark" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#166534"/>
+                                <stop offset="100%" stop-color="#052e16"/>
+                            </linearGradient>
+                            <linearGradient id="xmasTreeMid" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#15803d"/>
+                                <stop offset="100%" stop-color="#14532d"/>
+                            </linearGradient>
+                            <linearGradient id="xmasTreeLight" x1="0%" y1="0%" x2="0%" y2="100%">
+                                <stop offset="0%" stop-color="#22c55e" stop-opacity="0.55"/>
+                                <stop offset="100%" stop-color="#15803d" stop-opacity="0"/>
+                            </linearGradient>
+                        </defs>
+
+                        <!-- 바닥 눈 & 그림자 -->
+                        <ellipse cx="70" cy="166" rx="56" ry="7.5" fill="rgba(0,0,0,0.45)"/>
+                        <ellipse cx="70" cy="164" rx="48" ry="6.5" fill="rgba(241,245,249,0.88)"/>
+
+                        <!-- 기둥 -->
+                        <rect x="61" y="140" width="18" height="24" rx="2.5" fill="url(#xmasTrunkGrad)"/>
+
+                        <!-- 5단 풍성한 전나무 층 -->
+                        <path d="M70,110 L18,148 Q35,143 50,149 Q70,142 90,149 Q105,143 122,148 Z" fill="url(#xmasTreeDark)"/>
+                        <path d="M70,88 L23,128 Q42,123 56,129 Q70,122 84,129 Q98,123 117,128 Z" fill="url(#xmasTreeMid)"/>
+                        <path d="M70,66 L29,106 Q46,101 58,107 Q70,100 82,107 Q94,101 111,106 Z" fill="url(#xmasTreeDark)"/>
+                        <path d="M70,45 L37,83 Q50,78 62,84 Q70,78 78,84 Q90,78 103,83 Z" fill="url(#xmasTreeMid)"/>
+                        <path d="M70,22 L46,59 Q56,55 64,60 Q70,54 76,60 Q84,55 94,59 Z" fill="#16a34a"/>
+
+                        <!-- 은은한 입체 하이라이트 -->
+                        <path d="M70,22 L54,50 L70,46 Z" fill="url(#xmasTreeLight)"/>
+                        <path d="M70,45 L47,74 L70,69 Z" fill="url(#xmasTreeLight)"/>
+                        <path d="M70,66 L41,97 L70,91 Z" fill="url(#xmasTreeLight)"/>
+                        <path d="M70,88 L35,119 L70,113 Z" fill="url(#xmasTreeLight)"/>
+
+                        <!-- 가지 끝 소복한 눈 -->
+                        <path d="M70,22 L62,36 C65,38 69,35 72,37 C75,38 77,36 79,35 Z" fill="rgba(255,255,255,0.88)"/>
+                        <path d="M37,83 C43,85 48,80 54,84 C60,87 66,81 74,84 C81,87 88,80 94,84 C98,85 101,84 103,83 L98,77 C91,80 84,77 77,79 C70,80 62,76 54,79 C47,81 42,78 40,78 Z" fill="rgba(255,255,255,0.42)"/>
+                        <path d="M23,128 C32,130 39,124 47,128 C56,132 63,125 73,129 C82,132 91,125 101,129 C108,131 113,129 117,128 L111,121 C102,124 92,121 82,123 C71,125 60,120 49,123 C39,125 32,122 27,122 Z" fill="rgba(255,255,255,0.34)"/>
+
+                        <!-- 골드 전구 가랜드 -->
+                        <path d="M51,55 Q70,66 90,57" fill="none" stroke="rgba(253,224,71,0.72)" stroke-width="2" stroke-linecap="round"/>
+                        <path d="M39,80 Q70,95 101,82" fill="none" stroke="rgba(253,224,71,0.7)" stroke-width="2.2" stroke-linecap="round"/>
+                        <path d="M30,104 Q70,123 110,106" fill="none" stroke="rgba(253,224,71,0.68)" stroke-width="2.3" stroke-linecap="round"/>
+                        <path d="M23,127 Q70,148 117,129" fill="none" stroke="rgba(253,224,71,0.65)" stroke-width="2.4" stroke-linecap="round"/>
+
+                        <!-- 오너먼트 볼 (레드 / 골드 / 블루 / 실버) -->
+                        <circle cx="58" cy="52" r="3.6" fill="#dc2626"/>
+                        <circle cx="56.8" cy="50.8" r="1.1" fill="rgba(255,255,255,0.55)"/>
+                        <circle cx="80" cy="54" r="3.4" fill="#facc15"/>
+                        <circle cx="78.9" cy="52.9" r="1" fill="rgba(255,255,255,0.6)"/>
+
+                        <circle cx="48" cy="76" r="4" fill="#2563eb"/>
+                        <circle cx="46.7" cy="74.7" r="1.2" fill="rgba(255,255,255,0.55)"/>
+                        <circle cx="71" cy="79" r="4.2" fill="#dc2626"/>
+                        <circle cx="69.7" cy="77.7" r="1.2" fill="rgba(255,255,255,0.55)"/>
+                        <circle cx="91" cy="77" r="3.8" fill="#facc15"/>
+                        <circle cx="89.8" cy="75.8" r="1.1" fill="rgba(255,255,255,0.6)"/>
+
+                        <circle cx="40" cy="100" r="4.2" fill="#dc2626"/>
+                        <circle cx="38.6" cy="98.6" r="1.3" fill="rgba(255,255,255,0.55)"/>
+                        <circle cx="61" cy="104" r="4" fill="#facc15"/>
+                        <circle cx="59.7" cy="102.7" r="1.2" fill="rgba(255,255,255,0.6)"/>
+                        <circle cx="83" cy="103" r="4.3" fill="#e2e8f0"/>
+                        <circle cx="81.6" cy="101.6" r="1.3" fill="rgba(255,255,255,0.75)"/>
+                        <circle cx="101" cy="99" r="3.8" fill="#dc2626"/>
+                        <circle cx="99.8" cy="97.8" r="1.1" fill="rgba(255,255,255,0.55)"/>
+
+                        <circle cx="32" cy="126" r="4.6" fill="#facc15"/>
+                        <circle cx="30.6" cy="124.6" r="1.3" fill="rgba(255,255,255,0.6)"/>
+                        <circle cx="54" cy="133" r="4.5" fill="#dc2626"/>
+                        <circle cx="52.6" cy="131.6" r="1.3" fill="rgba(255,255,255,0.55)"/>
+                        <circle cx="78" cy="134" r="4.4" fill="#3b82f6"/>
+                        <circle cx="76.6" cy="132.6" r="1.3" fill="rgba(255,255,255,0.55)"/>
+                        <circle cx="102" cy="128" r="4.6" fill="#dc2626"/>
+                        <circle cx="100.6" cy="126.6" r="1.3" fill="rgba(255,255,255,0.55)"/>
+
+                        <!-- 반짝이는 작은 전구들 -->
+                        <circle cx="64" cy="41" r="2.2" fill="#fef08a" class="xmas-twinkle"/>
+                        <circle cx="76" cy="63" r="2.4" fill="#fef08a" class="xmas-twinkle xmas-twinkle-delay-1"/>
+                        <circle cx="54" cy="87" r="2.4" fill="#fef08a" class="xmas-twinkle xmas-twinkle-delay-2"/>
+                        <circle cx="88" cy="90" r="2.3" fill="#fef08a" class="xmas-twinkle xmas-twinkle-delay-3"/>
+                        <circle cx="46" cy="115" r="2.6" fill="#fef08a" class="xmas-twinkle xmas-twinkle-delay-1"/>
+                        <circle cx="72" cy="118" r="2.5" fill="#fef08a" class="xmas-twinkle"/>
+                        <circle cx="96" cy="114" r="2.4" fill="#fef08a" class="xmas-twinkle xmas-twinkle-delay-2"/>
+                        <circle cx="38" cy="141" r="2.6" fill="#fef08a" class="xmas-twinkle xmas-twinkle-delay-3"/>
+                        <circle cx="66" cy="142" r="2.5" fill="#fef08a" class="xmas-twinkle xmas-twinkle-delay-1"/>
+                        <circle cx="94" cy="140" r="2.5" fill="#fef08a" class="xmas-twinkle xmas-twinkle-delay-2"/>
+
+                        <!-- 트리 아래 작은 선물 상자 -->
+                        <g>
+                            <rect x="36" y="149" width="22" height="16" rx="2" fill="#dc2626"/>
+                            <rect x="45" y="149" width="4" height="16" fill="#facc15"/>
+                            <rect x="36" y="155" width="22" height="3.5" fill="#facc15"/>
+                            <rect x="34" y="147" width="26" height="4" rx="1" fill="#b91c1c"/>
+                        </g>
+                        <g>
+                            <rect x="82" y="152" width="20" height="13" rx="2" fill="#1d4ed8"/>
+                            <rect x="90" y="152" width="3.5" height="13" fill="#fde047"/>
+                            <rect x="82" y="157" width="20" height="3" fill="#fde047"/>
+                        </g>
+
+                        <!-- 꼭대기 빛나는 별 -->
+                        <circle cx="70" cy="16" r="16" fill="url(#xmasStarGlow)" class="xmas-twinkle"/>
+                        <polygon points="70,3 73.8,12.2 83.8,12.9 76.2,19.4 78.6,29.1 70,23.8 61.4,29.1 63.8,19.4 56.2,12.9 66.2,12.2" fill="#facc15" stroke="#fef08a" stroke-width="0.8" class="xmas-twinkle"/>
+                    </svg>
+                </div>
+
+            <div class="w-full h-[80%] relative shrink-0 bg-black overflow-hidden z-20 flex items-center justify-center">
+                <!-- 유튜브 영역 우측 상단 크리스마스 가랜드 & 전구/오너먼트 -->
+                <div class="yt-xmas-decor yt-xmas-garland" aria-hidden="true">
+                    <svg viewBox="0 0 260 150" class="w-full h-full">
+                        <defs>
+                            <radialGradient id="xmasBulbGlowWarm" cx="50%" cy="50%" r="50%">
+                                <stop offset="0%" stop-color="#fef9c3" stop-opacity="0.95"/>
+                                <stop offset="45%" stop-color="#facc15" stop-opacity="0.4"/>
+                                <stop offset="100%" stop-color="#facc15" stop-opacity="0"/>
+                            </radialGradient>
+                            <radialGradient id="xmasBulbGlowRed" cx="50%" cy="50%" r="50%">
+                                <stop offset="0%" stop-color="#fecaca" stop-opacity="0.9"/>
+                                <stop offset="50%" stop-color="#ef4444" stop-opacity="0.35"/>
+                                <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+                            </radialGradient>
+                            <radialGradient id="xmasBulbGlowGreen" cx="50%" cy="50%" r="50%">
+                                <stop offset="0%" stop-color="#bbf7d0" stop-opacity="0.9"/>
+                                <stop offset="50%" stop-color="#22c55e" stop-opacity="0.35"/>
+                                <stop offset="100%" stop-color="#22c55e" stop-opacity="0"/>
+                            </radialGradient>
+                        </defs>
+
+                        <!-- 겹겹이 풍성한 솔잎 가랜드 드레이프 -->
+                        <path d="M18,0 C68,36 158,52 260,36" fill="none" stroke="#052e16" stroke-width="18" stroke-linecap="round"/>
+                        <path d="M26,0 C74,32 162,46 260,31" fill="none" stroke="#166534" stroke-width="13" stroke-linecap="round"/>
+                        <path d="M36,0 C82,27 166,40 260,26" fill="none" stroke="#16a34a" stroke-width="7" stroke-linecap="round" stroke-dasharray="9 5"/>
+
+                        <!-- 솔잎 잔가지 포인트 -->
+                        <path d="M55,14 L46,24 M72,21 L66,33 M94,28 L90,41 M118,33 L115,46 M142,36 L140,49 M168,37 L167,50 M194,36 L194,49 M220,34 L221,47 M242,31 L244,44" stroke="#15803d" stroke-width="3.2" stroke-linecap="round"/>
+
+                        <!-- 전선 & 화려한 컬러 전구 체인 -->
+                        <path d="M22,0 C72,38 160,55 260,40" fill="none" stroke="rgba(250,204,21,0.55)" stroke-width="1.8"/>
+
+                        <!-- 전구 1 (골드) -->
+                        <circle cx="52" cy="24" r="10" fill="url(#xmasBulbGlowWarm)" class="xmas-twinkle"/>
+                        <rect x="50" y="15" width="4" height="3.5" rx="0.8" fill="#475569"/>
+                        <ellipse cx="52" cy="23.5" rx="4.2" ry="5.5" fill="#fde047" class="xmas-twinkle"/>
+
+                        <!-- 전구 2 (레드) -->
+                        <circle cx="84" cy="36" r="10" fill="url(#xmasBulbGlowRed)" class="xmas-twinkle xmas-twinkle-delay-1"/>
+                        <rect x="82" y="27" width="4" height="3.5" rx="0.8" fill="#475569"/>
+                        <ellipse cx="84" cy="35.5" rx="4.2" ry="5.5" fill="#f87171" class="xmas-twinkle xmas-twinkle-delay-1"/>
+
+                        <!-- 전구 3 (그린) -->
+                        <circle cx="118" cy="44" r="10" fill="url(#xmasBulbGlowGreen)" class="xmas-twinkle xmas-twinkle-delay-2"/>
+                        <rect x="116" y="35" width="4" height="3.5" rx="0.8" fill="#475569"/>
+                        <ellipse cx="118" cy="43.5" rx="4.2" ry="5.5" fill="#4ade80" class="xmas-twinkle xmas-twinkle-delay-2"/>
+
+                        <!-- 전구 4 (골드) -->
+                        <circle cx="154" cy="48" r="10" fill="url(#xmasBulbGlowWarm)" class="xmas-twinkle xmas-twinkle-delay-3"/>
+                        <rect x="152" y="39" width="4" height="3.5" rx="0.8" fill="#475569"/>
+                        <ellipse cx="154" cy="47.5" rx="4.2" ry="5.5" fill="#fde047" class="xmas-twinkle xmas-twinkle-delay-3"/>
+
+                        <!-- 전구 5 (레드) -->
+                        <circle cx="190" cy="47" r="10" fill="url(#xmasBulbGlowRed)" class="xmas-twinkle"/>
+                        <rect x="188" y="38" width="4" height="3.5" rx="0.8" fill="#475569"/>
+                        <ellipse cx="190" cy="46.5" rx="4.2" ry="5.5" fill="#f87171" class="xmas-twinkle"/>
+
+                        <!-- 전구 6 (그린) -->
+                        <circle cx="224" cy="43" r="10" fill="url(#xmasBulbGlowGreen)" class="xmas-twinkle xmas-twinkle-delay-1"/>
+                        <rect x="222" y="34" width="4" height="3.5" rx="0.8" fill="#475569"/>
+                        <ellipse cx="224" cy="42.5" rx="4.2" ry="5.5" fill="#4ade80" class="xmas-twinkle xmas-twinkle-delay-1"/>
+
+                        <!-- 매달린 끈들 -->
+                        <line x1="98" y1="35" x2="98" y2="74" stroke="#facc15" stroke-width="1.8"/>
+                        <line x1="146" y1="42" x2="146" y2="66" stroke="#facc15" stroke-width="1.8"/>
+                        <line x1="184" y1="42" x2="184" y2="92" stroke="#facc15" stroke-width="1.8"/>
+                        <line x1="226" y1="39" x2="226" y2="72" stroke="#facc15" stroke-width="1.8"/>
+
+                        <!-- 큰 레드 볼 오너먼트 + 금빛 캡 -->
+                        <rect x="93.5" y="72" width="9" height="4.5" rx="1" fill="#eab308"/>
+                        <circle cx="98" cy="86" r="12.5" fill="#dc2626"/>
+                        <path d="M90,82 Q98,77 106,82" fill="none" stroke="#fde047" stroke-width="1.4" opacity="0.7"/>
+                        <circle cx="93.5" cy="81.5" r="3.4" fill="rgba(255,255,255,0.48)"/>
+
+                        <!-- 빛나는 골드 스타 오너먼트 -->
+                        <circle cx="146" cy="76" r="15" fill="url(#xmasBulbGlowWarm)" class="xmas-twinkle xmas-twinkle-delay-2"/>
+                        <polygon points="146,61 149.8,70.2 159.8,70.9 152.2,77.3 154.6,87 146,81.8 137.4,87 139.8,77.3 132.2,70.9 142.2,70.2" fill="#facc15" class="xmas-twinkle xmas-twinkle-delay-2"/>
+
+                        <!-- 큰 그린/골드 볼 오너먼트 -->
+                        <rect x="179.5" y="90" width="9" height="4.5" rx="1" fill="#eab308"/>
+                        <circle cx="184" cy="104" r="12" fill="#15803d"/>
+                        <circle cx="179.8" cy="99.8" r="3.2" fill="rgba(255,255,255,0.45)"/>
+
+                        <!-- 작은 레드 볼 & 반짝이 -->
+                        <rect x="223" y="70" width="6" height="3.5" rx="0.8" fill="#eab308"/>
+                        <circle cx="226" cy="79" r="8" fill="#ef4444"/>
+                        <circle cx="223.5" cy="76.5" r="2.2" fill="rgba(255,255,255,0.45)"/>
+
+                        <path d="M66,62 L68,67 L73,69 L68,71 L66,76 L64,71 L59,69 L64,67 Z" fill="#fef08a" class="xmas-twinkle"/>
+                        <path d="M245,62 L246.8,66.5 L251.5,68.2 L246.8,70 L245,74.5 L243.2,70 L238.5,68.2 L243.2,66.5 Z" fill="#fef08a" class="xmas-twinkle xmas-twinkle-delay-3"/>
+                    </svg>
+                </div>
+                <div id="ott-placeholder" class="hidden absolute inset-0 flex flex-col justify-center items-center bg-gray-900 z-0">
+                    <span class="text-[5rem] mb-4 opacity-40">📺</span>
+                    <p class="text-white/60 font-black text-2xl tracking-tight">이 영역에 OTT 팝업창을 겹쳐서 배치해 주세요</p>
+                    <p class="text-blue-300/80 font-bold text-lg mt-4 px-6 py-2 bg-blue-900/40 rounded-full border border-blue-500/30">
+                        우측 상단 <b>"세진 · 세영 스트링 서비스"</b> 제목을 다시 클릭하면 유튜브 영상으로 돌아옵니다.
+                    </p>
+                </div>
+                <div id="yt-wrapper" class="w-full h-full max-h-full max-w-full z-10 transition-opacity duration-700 object-contain transform-gpu">
+                    <div id="yt-player" class="w-full h-full pointer-events-auto"></div>
+                </div>
+            </div>
+            
+            <div class="h-[20%] w-full relative overflow-hidden bg-black shrink-0 z-10 flex flex-col" id="ranking-banner-container">
+                <div class="xmas-snow-cap xmas-snow-cap-banner" aria-hidden="true"></div>
+                <div id="banner-rank-5" class="banner-layer absolute inset-0 bg-gradient-to-r from-purple-900/50 to-black opacity-0 z-0 flex items-center px-12 justify-between overflow-hidden border-t-[3px] border-purple-500/40">
+                    <div class="flex items-center gap-8 z-10 w-[70%] h-full shrink-0">
+                        <div class="text-[5rem] font-black text-purple-400 italic leading-none drop-shadow-md w-[140px] text-center anim-fade-left delay-100 shrink-0">5th</div>
+                        <div class="flex flex-col justify-center border-l-[3px] border-white/20 pl-8 h-[60%] anim-fade-up delay-200 shrink-0"><div class="text-[1.6rem] text-gray-200 font-extrabold tracking-widest mb-2 whitespace-nowrap">세진·세영 이 달의 인기 스트링 <span class="text-gray-400 font-normal rank-date-text ml-2"></span></div><h3 class="text-[3.6rem] font-special font-bold text-white tracking-tight whitespace-nowrap pb-1" id="r5-name">-</h3><p class="text-[1.4rem] text-purple-200 font-medium tracking-tight mt-1 whitespace-nowrap" id="r5-desc">-</p></div>
+                    </div>
+                    <div class="h-[90%] w-[25%] relative flex justify-end items-center anim-fade-right delay-300 pr-6 shrink-0"><img id="r5-img" src="" loading="lazy" class="h-full object-contain drop-shadow-2xl" onerror="this.style.display='none'"></div>
+                </div>
+                <div id="banner-rank-4" class="banner-layer absolute inset-0 bg-gradient-to-r from-blue-900/50 to-black opacity-0 z-0 flex items-center px-12 justify-between overflow-hidden border-t-[3px] border-blue-500/40">
+                    <div class="flex items-center gap-8 z-10 w-[70%] h-full shrink-0">
+                        <div class="text-[5rem] font-black text-blue-400 italic leading-none drop-shadow-md w-[140px] text-center anim-fade-left delay-100 shrink-0">4th</div>
+                        <div class="flex flex-col justify-center border-l-[3px] border-white/20 pl-8 h-[60%] anim-fade-up delay-200 shrink-0"><div class="text-[1.6rem] text-gray-200 font-extrabold tracking-widest mb-2 whitespace-nowrap">세진·세영 이 달의 인기 스트링 <span class="text-gray-400 font-normal rank-date-text ml-2"></span></div><h3 class="text-[3.6rem] font-special font-bold text-white tracking-tight whitespace-nowrap pb-1" id="r4-name">-</h3><p class="text-[1.4rem] text-blue-200 font-medium tracking-tight mt-1 whitespace-nowrap" id="r4-desc">-</p></div>
+                    </div>
+                    <div class="h-[90%] w-[25%] relative flex justify-end items-center anim-fade-right delay-300 pr-6 shrink-0"><img id="r4-img" src="" loading="lazy" class="h-full object-contain drop-shadow-2xl" onerror="this.style.display='none'"></div>
+                </div>
+                <div id="banner-rank-3" class="banner-layer absolute inset-0 bg-gradient-to-r from-amber-900/50 to-black opacity-0 z-0 flex items-center px-12 justify-between overflow-hidden border-t-[3px] border-amber-600/40">
+                    <div class="flex items-center gap-8 z-10 w-[70%] h-full shrink-0">
+                        <div class="text-[5rem] font-black text-amber-500 italic leading-none drop-shadow-md w-[140px] text-center anim-fade-left delay-100 shrink-0">3rd</div>
+                        <div class="flex flex-col justify-center border-l-[3px] border-white/20 pl-8 h-[60%] anim-fade-up delay-200 shrink-0"><div class="text-[1.6rem] text-gray-200 font-extrabold tracking-widest mb-2 whitespace-nowrap">세진·세영 이 달의 인기 스트링 <span class="text-gray-400 font-normal rank-date-text ml-2"></span></div><h3 class="text-[3.6rem] font-special font-bold text-white tracking-tight whitespace-nowrap pb-1" id="r3-name">-</h3><p class="text-[1.4rem] text-amber-200 font-medium tracking-tight mt-1 whitespace-nowrap" id="r3-desc">-</p></div>
+                    </div>
+                    <div class="h-[90%] w-[25%] relative flex justify-end items-center anim-fade-right delay-300 pr-6 shrink-0"><img id="r3-img" src="" loading="lazy" class="h-full object-contain drop-shadow-2xl" onerror="this.style.display='none'"></div>
+                </div>
+                <div id="banner-rank-2" class="banner-layer absolute inset-0 bg-gradient-to-r from-gray-700/50 to-black opacity-0 z-0 flex items-center px-12 justify-between overflow-hidden border-t-[3px] border-gray-500/40">
+                    <div class="flex items-center gap-8 z-10 w-[70%] h-full shrink-0">
+                        <div class="text-[5rem] font-black text-gray-300 italic leading-none drop-shadow-md w-[140px] text-center anim-fade-left delay-100 shrink-0">2nd</div>
+                        <div class="flex flex-col justify-center border-l-[3px] border-white/20 pl-8 h-[60%] anim-fade-up delay-200 shrink-0"><div class="text-[1.6rem] text-gray-200 font-extrabold tracking-widest mb-2 whitespace-nowrap">세진·세영 이 달의 인기 스트링 <span class="text-gray-400 font-normal rank-date-text ml-2"></span></div><h3 class="text-[3.6rem] font-special font-bold text-white tracking-tight whitespace-nowrap pb-1" id="r2-name">-</h3><p class="text-[1.4rem] text-gray-300 font-medium tracking-tight mt-1 whitespace-nowrap" id="r2-desc">-</p></div>
+                    </div>
+                    <div class="h-[90%] w-[25%] relative flex justify-end items-center anim-fade-right delay-300 pr-6 shrink-0"><img id="r2-img" src="" loading="lazy" class="h-full object-contain drop-shadow-2xl" onerror="this.style.display='none'"></div>
+                </div>
+                <div id="banner-rank-1" class="banner-layer absolute inset-0 bg-gradient-to-r from-yellow-900/50 to-black opacity-0 z-0 flex items-center px-12 justify-between overflow-hidden border-t-[3px] border-yellow-500/60 shadow-[inset_0_20px_50px_rgba(250,204,21,0.1)]">
+                    <div class="flex items-center gap-8 z-10 w-[70%] h-full shrink-0">
+                        <div class="text-[5rem] font-black text-yellow-400 italic leading-none drop-shadow-md w-[140px] text-center anim-fade-left delay-100 shrink-0 relative"><span class="absolute -top-7 left-1/2 -translate-x-1/2 text-3xl">👑</span>1st</div>
+                        <div class="flex flex-col justify-center border-l-[3px] border-yellow-500/50 pl-8 h-[60%] anim-fade-up delay-200 shrink-0"><div class="text-[1.6rem] text-yellow-400 font-extrabold tracking-widest mb-2 whitespace-nowrap">세진·세영 이 달의 인기 스트링 <span class="text-gray-400 font-normal rank-date-text ml-2"></span></div><h3 class="text-[3.6rem] font-special font-bold text-white tracking-tight whitespace-nowrap pb-1" id="r1-name">-</h3><p class="text-[1.4rem] text-yellow-100 font-medium tracking-tight mt-1 whitespace-nowrap" id="r1-desc">-</p></div>
+                    </div>
+                    <div class="h-[90%] w-[25%] relative flex justify-end items-center anim-fade-right delay-300 pr-6 shrink-0"><img id="r1-img" src="" loading="lazy" class="h-full object-contain drop-shadow-2xl" onerror="this.style.display='none'"></div>
+                </div>
+                <div id="banner-rank-summary" class="banner-layer absolute inset-0 bg-gradient-to-r from-gray-900 to-black opacity-0 z-0 flex items-center px-8 gap-6 overflow-hidden border-t-[3px] border-gray-600/50">
+                    <div class="flex flex-col items-center justify-center shrink-0 border-r border-gray-600 pr-6 w-[12%] anim-fade-left delay-100"><span class="text-[2.5rem] mb-2 drop-shadow-md">🏆</span><h2 class="text-[1.4rem] font-black text-white text-center leading-tight whitespace-nowrap tracking-tight">인기 스트링<br>TOP 5</h2></div>
+                    <div class="flex flex-1 items-center justify-between h-[80%] gap-6">
+                        <div class="anim-fade-up delay-200 relative flex items-center justify-center h-full flex-1 bg-gradient-to-b from-yellow-900/40 to-black border-2 border-yellow-500/50 rounded-xl shadow-[0_0_20px_rgba(234,179,8,0.15)] p-4"><div class="absolute top-0 left-0 -mt-4 -ml-3 w-12 h-12 rounded-full bg-gradient-to-br from-yellow-300 to-yellow-600 border border-yellow-200 text-black font-black text-2xl flex items-center justify-center shadow-lg z-20">1</div><img id="sum-img-1" src="" loading="lazy" class="w-full h-full object-contain drop-shadow-lg z-10" onerror="this.style.display='none'"></div>
+                        <div class="anim-fade-up delay-300 relative flex items-center justify-center h-full flex-1 bg-gray-800/60 border-2 border-gray-400/50 rounded-xl shadow-md p-4"><div class="absolute top-0 left-0 -mt-4 -ml-3 w-12 h-12 rounded-full bg-gradient-to-br from-gray-300 to-gray-500 border border-gray-200 text-black font-black text-2xl flex items-center justify-center shadow-lg z-20">2</div><img id="sum-img-2" src="" loading="lazy" class="w-full h-full object-contain drop-shadow-md z-10" onerror="this.style.display='none'"></div>
+                        <div class="anim-fade-up delay-400 relative flex items-center justify-center h-full flex-1 bg-gray-800/60 border-2 border-amber-600/50 rounded-xl shadow-md p-4"><div class="absolute top-0 left-0 -mt-4 -ml-3 w-12 h-12 rounded-full bg-gradient-to-br from-amber-400 to-amber-700 border border-amber-200 text-black font-black text-2xl flex items-center justify-center shadow-lg z-20">3</div><img id="sum-img-3" src="" loading="lazy" class="w-full h-full object-contain drop-shadow-md z-10" onerror="this.style.display='none'"></div>
+                        <div class="anim-fade-up delay-500 relative flex items-center justify-center h-full flex-1 bg-gray-800/60 border-2 border-blue-500/50 rounded-xl shadow-md p-4"><div class="absolute top-0 left-0 -mt-4 -ml-3 w-12 h-12 rounded-full bg-gradient-to-br from-blue-400 to-blue-600 border border-blue-200 text-white font-black text-2xl flex items-center justify-center shadow-lg z-20">4</div><img id="sum-img-4" src="" loading="lazy" class="w-full h-full object-contain drop-shadow-md z-10" onerror="this.style.display='none'"></div>
+                        <div class="anim-fade-up delay-600 relative flex items-center justify-center h-full flex-1 bg-gray-800/60 border-2 border-purple-500/50 rounded-xl shadow-md p-4"><div class="absolute top-0 left-0 -mt-4 -ml-3 w-12 h-12 rounded-full bg-gradient-to-br from-purple-400 to-purple-600 border border-purple-200 text-white font-black text-2xl flex items-center justify-center shadow-lg z-20">5</div><img id="sum-img-5" src="" loading="lazy" class="w-full h-full object-contain drop-shadow-md z-10" onerror="this.style.display='none'"></div>
+                    </div>
+                </div>
+
+                <div id="img-banner-1" class="banner-layer absolute inset-0 bg-contain bg-no-repeat bg-center opacity-0 z-0" style="background-color: black;"></div>
+                <div id="img-banner-2" class="banner-layer absolute inset-0 bg-contain bg-no-repeat bg-center opacity-0 z-0" style="background-color: black;"></div>
+                <div id="img-banner-3" class="banner-layer absolute inset-0 bg-contain bg-no-repeat bg-center opacity-0 z-0" style="background-color: black;"></div>
+                <div id="img-banner-4" class="banner-layer absolute inset-0 bg-contain bg-no-repeat bg-center opacity-0 z-0" style="background-color: black;"></div>
+                <div id="img-banner-5" class="banner-layer absolute inset-0 bg-contain bg-no-repeat bg-center opacity-0 z-0" style="background-color: black;"></div>
+
+                <div id="banner-news" class="banner-layer absolute inset-0 bg-gradient-to-r from-teal-900/50 to-black opacity-0 z-0 flex items-center px-10 gap-8 overflow-hidden border-t-[3px] border-teal-500/40">
+                    <div class="flex items-center justify-center shrink-0 border-r border-teal-500/50 pr-8 w-[15%] anim-fade-left delay-100">
+                        <h2 class="text-[4rem] font-black text-teal-400 text-center leading-none whitespace-nowrap tracking-tighter drop-shadow-lg italic">NEWS</h2>
+                    </div>
+                    <div class="flex flex-col gap-3 w-full h-[85%] justify-center py-1" id="news-list-container"></div>
+                </div>
+
+                <div id="banner-total-stats" class="banner-layer absolute inset-0 bg-gradient-to-r from-slate-950 via-slate-900 to-black opacity-0 z-0 flex items-center justify-between px-12 overflow-hidden border-t border-white/15">
+                    <div class="flex flex-col justify-center anim-fade-up delay-100 pr-8">
+                        <div class="flex items-center gap-3.5 tracking-tight mb-3">
+                            <span id="stats-start-date" class="inline-flex items-center px-4 py-1.5 rounded-full bg-indigo-600/35 border border-indigo-400/70 text-indigo-100 text-[1.45rem] font-black tracking-wider shadow-[0_0_20px_rgba(99,102,241,0.3)] whitespace-nowrap">SINCE 2026.08.11</span>
+                            <span class="text-[1.15rem] font-semibold text-slate-400 whitespace-nowrap">온라인 주문 제외 · 매장 직접 작업 기준</span>
+                        </div>
+                        <h3 class="text-[2.1rem] font-special font-bold text-white tracking-tight leading-[1.35]">
+                            한 자루씩 정성껏 쌓아온 작업의 기록이<br>
+                            우리의 경험과 실력을 말해줍니다
+                        </h3>
+                    </div>
+
+                    <div class="shrink-0 flex items-baseline gap-3 border-l border-white/15 pl-10 py-2 anim-fade-right delay-200">
+                        <span id="stats-total-count" class="text-[5.2rem] font-black text-white leading-none tabular-nums tracking-tight">-</span>
+                        <span class="text-[2rem] font-bold text-slate-300 tracking-wider">RACKETS</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="w-[20%] h-full flex flex-col relative z-20 shrink-0 glass-panel">
+            <header onclick="window.toggleYouTube()" class="bg-white/5 py-4 px-3 border-b border-white/10 shrink-0 shadow-2xl z-20 text-center flex flex-col items-center justify-center gap-2 relative cursor-pointer group" title="클릭 시 유튜브/OTT 모드 전환">
+                <div class="xmas-snow-cap" aria-hidden="true"></div>
+                <div class="absolute inset-0 bg-gradient-to-r from-blue-500/20 via-purple-500/20 to-blue-500/20 opacity-50 group-hover:opacity-80 transition-opacity"></div>
+                <div class="xmas-badge items-center gap-1.5 px-3 py-0.5 rounded-full bg-red-900/70 border border-amber-300/50 text-amber-200 text-xs font-extrabold tracking-wider shadow-sm relative z-10">
+                    <span>🎄</span>
+                    <span>MERRY CHRISTMAS</span>
+                    <span>❄️</span>
+                </div>
+                <h1 class="text-3xl xl:text-4xl font-black tracking-tighter bg-gradient-to-r from-red-200 via-amber-100 to-emerald-200 bg-clip-text text-transparent whitespace-nowrap relative z-10 drop-shadow-md transition-colors">세진 · 세영 스트링 서비스</h1>
+                <div class="relative z-10 flex items-center justify-center gap-2.5 bg-black/50 border border-white/15 px-4 py-1 rounded-full shadow-inner">
+                    <span id="tvClockDate" class="text-[1.1rem] 2xl:text-[1.25rem] font-bold text-slate-300 tracking-tight whitespace-nowrap">--월 --일 (-)</span>
+                    <span class="w-px h-3.5 bg-white/25"></span>
+                    <div class="text-[1.35rem] 2xl:text-[1.55rem] font-black text-amber-300 tracking-wider tabular-nums leading-none flex items-center">
+                        <span id="tvClockHour">--</span><span class="animate-pulse mx-0.5 text-amber-200">:</span><span id="tvClockMin">--</span>
+                    </div>
+                </div>
+            </header>
+
+            <main class="flex-1 flex flex-col p-4 gap-4 min-h-0">
+                <div id="naverContainer" style="display: none;" class="flex flex-col shrink min-h-[190px] bg-[#03C75A]/10 rounded-2xl border border-[#03C75A]/30 overflow-hidden shadow-lg transition-all duration-500">
+                    <div class="bg-gradient-to-r from-[#00A34A] to-[#03C75A] py-4 px-5 flex justify-between items-center gap-2 border-b border-[#03C75A]/50 shadow-sm shrink-0">
+                        <div class="xmas-snow-cap" aria-hidden="true"></div>
+                        <h2 class="text-[1.65rem] 2xl:text-[2rem] font-black text-white tracking-tight whitespace-nowrap shrink-0 leading-none">네이버 예약 🗓️</h2>
+                        <div id="naverCountBadge" class="hidden items-baseline text-yellow-300 bg-black/40 px-3 py-1.5 rounded-xl border border-yellow-500/50 shadow-sm shrink-0 leading-none"></div>
+                    </div>
+                    <div id="naverList" class="flex-1 min-h-0 p-3 flex flex-col gap-3 overflow-y-auto scroll-smooth"></div>
+                </div>
+
+                <div id="preparingContainer" class="flex flex-col shrink min-h-[190px] bg-white/5 rounded-2xl border border-white/10 overflow-hidden shadow-lg transition-all duration-500">
+                    <div class="bg-gradient-to-r from-red-900 to-red-800 py-4 px-5 flex justify-between items-center gap-2 border-b border-red-500/50 shadow-sm shrink-0 cursor-pointer active:scale-[0.98] transition-transform" onclick="window.toggleTodayPrep()">
+                        <div class="xmas-snow-cap" aria-hidden="true"></div>
+                        <h2 id="prepTitleText" class="text-[1.65rem] 2xl:text-[2rem] font-black text-red-100 tracking-tight whitespace-nowrap shrink-0 leading-none flex items-center">대기 · 진행 중 ⏳</h2>
+                        <div id="prepCountBadge" class="hidden items-baseline text-yellow-300 bg-black/40 px-3 py-1.5 rounded-xl border border-yellow-500/50 shadow-sm shrink-0 leading-none"></div>
+                    </div>
+                    <div id="preparingList" class="flex-1 min-h-0 p-3 flex flex-col gap-3 overflow-y-auto scroll-smooth"></div>
+                </div>
+
+                <div id="readyContainer" class="flex flex-col shrink min-h-[190px] bg-blue-900/10 rounded-2xl border border-blue-500/20 overflow-hidden shadow-[0_0_30px_rgba(59,130,246,0.05)] transition-all duration-500">
+                    <div class="bg-gradient-to-r from-blue-800 to-blue-600 py-4 px-5 flex justify-between items-center gap-2 border-b border-blue-500/50 shadow-sm shrink-0">
+                        <div class="xmas-snow-cap" aria-hidden="true"></div>
+                        <h2 class="text-[1.65rem] 2xl:text-[2rem] font-black text-white tracking-tight drop-shadow-md whitespace-nowrap shrink-0 leading-none">스트링 완료 🎉</h2>
+                        <div id="readyCountBadge" class="hidden items-baseline text-yellow-300 bg-black/40 px-3 py-1.5 rounded-xl border border-yellow-500/50 shadow-sm shrink-0 leading-none"></div>
+                    </div>
+                    <div id="readyList" class="flex-1 min-h-0 p-3 flex flex-col gap-3 overflow-y-auto bg-blue-500/5 scroll-smooth"></div>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        var tag = document.createElement('script');
+        tag.src = "https://www.youtube.com/iframe_api";
+        var firstScriptTag = document.getElementsByTagName('script')[0];
+        firstScriptTag.parentNode.insertBefore(tag, firstScriptTag);
+
+        var player;
+        var lastYtErrorTime = 0;
+        var ytReadyInitialized = false;
+
+        function requestHd1080(targetPlayer) {
+            try {
+                const p = targetPlayer || player;
+                if (!p) return;
+                if (typeof p.setPlaybackQuality === 'function') {
+                    p.setPlaybackQuality('hd1080');
+                }
+                if (typeof p.getAvailableQualityLevels === 'function') {
+                    const levels = p.getAvailableQualityLevels() || [];
+                    if (levels.includes('hd1080') && typeof p.setPlaybackQuality === 'function') {
+                        p.setPlaybackQuality('hd1080');
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function disableCaptionsSafely(targetPlayer) {
+            try {
+                const p = targetPlayer || player;
+                if (!p) return;
+                if (typeof p.unloadModule === 'function') p.unloadModule('captions');
+                if (typeof p.setOption === 'function') {
+                    p.setOption('captions', 'track', {});
+                    p.setOption('cc', 'track', {});
+                }
+            } catch (e) {}
+        }
+
+        function onYouTubeIframeAPIReady() {
+            player = new YT.Player('yt-player', {
+                playerVars: {
+                    'listType': 'playlist',
+                    'list': 'PLRLu47PGHPXQ',
+                    'autoplay': 1, 'mute': 1, 'loop': 1, 'controls': 1, 'vq': 'hd1080',
+                    'cc_load_policy': 0, 'iv_load_policy': 3,
+                    'fs': 0, 'modestbranding': 1, 'rel': 0, 'playsinline': 1
+                },
+                events: {
+                    'onReady': function(event) {
+                        disableCaptionsSafely(event.target);
+                        requestHd1080(event.target);
+                        setTimeout(() => {
+                            if (ytReadyInitialized) return;
+                            ytReadyInitialized = true;
+                            try {
+                                event.target.setShuffle(true);
+                                const playlist = typeof event.target.getPlaylist === 'function' ? event.target.getPlaylist() : null;
+                                if (Array.isArray(playlist) && playlist.length > 0) {
+                                    event.target.playVideoAt(Math.floor(Math.random() * playlist.length));
+                                } else {
+                                    event.target.playVideoAt(0);
+                                }
+                            } catch (e) {}
+                        }, 1000);
+                    },
+                    'onStateChange': function(event) {
+                        if (event.data === 1) {
+                            disableCaptionsSafely(event.target);
+                            requestHd1080(event.target);
+                            setTimeout(() => requestHd1080(event.target), 1500);
+                        } else if (event.data === 0) {
+                            try { event.target.nextVideo(); } catch (e) {}
+                        }
+                    },
+                    'onError': function(event) {
+                        const now = Date.now();
+                        if (now - lastYtErrorTime > 5000) {
+                            lastYtErrorTime = now;
+                            try { event.target.nextVideo(); } catch (e) {}
+                        }
+                    }
+                }
+            });
+        }
+
+        setInterval(() => {
+            try {
+                const ytWrapper = document.getElementById('yt-wrapper');
+                if (player && typeof player.getPlayerState === 'function' && ytWrapper && !ytWrapper.classList.contains('opacity-0')) {
+                    const state = player.getPlayerState();
+                    if (state === 2 || state === 5 || state === -1) {
+                        player.playVideo();
+                    }
+                }
+            } catch (e) {}
+        }, 60000);
+    </script>
+</body>
+</html>
